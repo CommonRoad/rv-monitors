@@ -10,9 +10,7 @@ QuantifierMonitor::QuantifierMonitor(Formula formula, std::shared_ptr<Hydra2Moni
     : Hydra2Monitor(std::move(formula), monitorId, cost, satisfactionProbability), subMonitor(std::move(subMonitor)),
       shortCircuiting(shortCircuiting), variableValues(variableValues) {
 
-    for (auto &[varName, domain] : variableValues)
-        if (!domain->empty())
-            iters.push_back(domain->begin());
+    snapshotDomains();
 }
 
 std::string QuantifierMonitor::getUniqueID() const {
@@ -82,27 +80,34 @@ void QuantifierMonitor::shiftCombination() {
     // prepare next combination of variable values by always propagating from last one, e.g., domains A={a, b, c}, B={1,
     // 2, 3}, we have first <a,1>, <a,2>, <a,3>, <b,1>, <b,2>, <b,3>, <c,1>, ...
     // Carry over to the previous variable only if the iterator of a variable reached the end of its domain.
-    auto domain{variableValues.rbegin()};
-    for (size_t idx{variableValues.size()}; idx-- > 0; ++domain) {
+    for (size_t idx{domainSnapshots.size()}; idx-- > 0;) {
         ++iters[idx];
-        if (iters[idx] != domain->second->end())
+        if (iters[idx] != domainSnapshots[idx].end())
             return;
         if (idx > 0)
-            iters[idx] = domain->second->begin();
+            iters[idx] = domainSnapshots[idx].begin();
     }
 }
 
 void QuantifierMonitor::resetIterators() {
     iters.clear();
-    for (auto &[_, domain] : variableValues)
-        iters.push_back(domain->begin());
+    for (auto &snapshot : domainSnapshots)
+        iters.push_back(snapshot.begin());
+}
+
+void QuantifierMonitor::snapshotDomains() {
+    domainSnapshots.clear();
+    domainSnapshots.reserve(variableValues.size());
+    for (const auto &[_, domain] : variableValues)
+        domainSnapshots.push_back(domain->getValues());
+    resetIterators();
 }
 
 size_t QuantifierMonitor::numCombinations() const {
     size_t numCombinations{1};
     // there is no combination as soon as one domain is empty, e.g., for A x in D, y in D2 with an empty dynamic D
-    for (const auto &[_, domain] : variableValues)
-        numCombinations *= domain->size();
+    for (const auto &snapshot : domainSnapshots)
+        numCombinations *= snapshot.size();
     return numCombinations;
 }
 
@@ -114,10 +119,8 @@ size_t QuantifierMonitor::estimatedNumCombinations() const {
 }
 
 bool QuantifierMonitor::checkNonEmptiness() const {
-    return std::all_of(variableValues.begin(), variableValues.end(),
-                       [](const std::pair<std::string, std::shared_ptr<DomainStorage>> &varDomain) {
-                           return !varDomain.second->empty();
-                       });
+    return std::none_of(domainSnapshots.begin(), domainSnapshots.end(),
+                        [](const std::vector<std::any> &snapshot) { return snapshot.empty(); });
 }
 
 void QuantifierMonitor::setTrace(const std::shared_ptr<Trace> &tra,
@@ -130,9 +133,7 @@ void QuantifierMonitor::setTrace(const std::shared_ptr<Trace> &tra,
                 variableValues[fst] = dom;
                 break;
             }
-    iters.clear();
-    for (auto &[varName, domain] : variableValues)
-        iters.push_back(domain->begin());
+    snapshotDomains();
     subMonitor->setTrace(tra, domains);
 }
 
@@ -182,9 +183,10 @@ bool QuantifierMonitor::updateDynamicDomains(const size_t stepNumber) {
     for (const auto &[_, dom] : variableValues)
         dom->updateDynamicDomain(tracePtr->getEvent(stepNumber).getTimeStep(), domainValues,
                                  tracePtr->getConstantCollection());
-    // Updating a domain replaces its values, which invalidates all iterators. Several variables can share a domain, so
-    // the iterators are only set after all domains are updated.
-    resetIterators();
+    // The quantifier iterates over a copy of the values. Updating a domain replaces its values, which would invalidate
+    // the iterators, e.g., of several variables sharing a domain or of a nested quantifier over the same domain (which
+    // also evaluates the domain at other time steps when it is in the scope of a temporal operator).
+    snapshotDomains();
     return true;
 }
 
