@@ -63,8 +63,10 @@ std::vector<DomainValue> QuantifierMonitor::nextCombination() {
     size_t idx{0};
     for (const auto &[varName, domainStorage] : variableValues) {
         // the variable shadows variables of the same name of enclosing quantifiers
+        // structured bindings cannot be captured by lambdas in C++17 (clang rejects it)
+        const auto &name{varName};
         vals.erase(std::remove_if(vals.begin(), vals.end(),
-                                  [&varName](const DomainValue &val) { return val.getVariable() == varName; }),
+                                  [&name](const DomainValue &val) { return val.getVariable() == name; }),
                    vals.end());
         if (domainStorage->isConstDomain())
             vals.emplace_back(varName, *iters[idx], domainStorage->isConstDomain(), domainStorage->getIdFunction());
