@@ -35,6 +35,9 @@ std::shared_ptr<Hydra2Monitor> ExistentialMonitor::clone(const std::vector<std::
     const auto clonedMonitor = std::make_shared<ExistentialMonitor>(*this);
     clonedMonitor->subMonitor = subMonitor->clone(domValNames);
     clonedMonitor->resetIterators();
+    // a shared monitor may already have monitors for its own domain values, which must not be passed to the clone
+    clonedMonitor->evalMonitors.clear();
+    clonedMonitor->violations.clear();
     return resetClonedMonitor(clonedMonitor, domValNames);
 }
 

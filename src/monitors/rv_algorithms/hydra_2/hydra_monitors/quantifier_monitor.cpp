@@ -18,7 +18,7 @@ QuantifierMonitor::QuantifierMonitor(Formula formula, std::shared_ptr<Hydra2Moni
 std::string QuantifierMonitor::getUniqueID() const {
     std::string tmp;
     for (const auto &val : currentDomainValues)
-        tmp += val.getUniqueID();
+        tmp += val.getVariable() + "=" + val.getUniqueID() + "|"; // separator: IDs must not collide when concatenated
     return tmp;
 }
 
