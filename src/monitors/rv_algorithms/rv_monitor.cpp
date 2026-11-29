@@ -215,6 +215,12 @@ std::map<std::string, std::map<size_t, std::vector<std::vector<DomainValue>>>> R
     return monitor->getViolatingDomainValues();
 }
 
+std::optional<size_t> RVMonitor::getHistoryRequirement(const std::string &formulaId) const {
+    return monitor->getHistoryRequirement(formulaId);
+}
+
+std::optional<size_t> RVMonitor::getMaxHistoryRequirement() const { return monitor->getMaxHistoryRequirement(); }
+
 size_t RVMonitor::getNumStoredVerdicts() const {
     if (const auto *hydra2 = dynamic_cast<const Hydra2 *>(monitor.get()))
         return hydra2->getNumStoredVerdicts();

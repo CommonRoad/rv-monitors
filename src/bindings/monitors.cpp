@@ -1,6 +1,7 @@
 #include <nanobind/nanobind.h>
 #include <nanobind/stl/array.h>
 #include <nanobind/stl/map.h>
+#include <nanobind/stl/optional.h>
 #include <nanobind/stl/shared_ptr.h>
 #include <nanobind/stl/string.h>
 #include <nanobind/stl/vector.h>
@@ -36,7 +37,9 @@ void init_monitors(nb::module_ &m) {
         .def_prop_ro("evaluation_start_time_step", &MonitorInterface::getEvaluationStartTimeStep)
         .def("evaluate", &MonitorInterface::evaluate, nb::arg("trace"),
              nb::arg("domains") = std::vector<std::shared_ptr<DomainStorage>>{},
-             nb::arg("formulaIDs") = std::vector<std::string>{});
+             nb::arg("formulaIDs") = std::vector<std::string>{})
+        .def("get_history_requirement", &MonitorInterface::getHistoryRequirement, nb::arg("formula_id"))
+        .def("get_max_history_requirement", &MonitorInterface::getMaxHistoryRequirement);
 
     nb::class_<Hydra, MonitorInterface>(m, "Hydra").def(nb::init<std::vector<Formula>>(), nb::arg("formulas"));
 

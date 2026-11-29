@@ -130,6 +130,21 @@ class RVMonitor {
     [[nodiscard]] std::map<std::string, std::map<size_t, std::vector<std::vector<DomainValue>>>> getMfotlRes() const;
 
     /**
+     * History requirement hr(phi) of one monitored formula, i.e., the number of past steps needed to evaluate it.
+     *
+     * @param formulaId ID of formula.
+     * @return Number of required past steps, or an empty optional if the formula has an unbounded past operator.
+     */
+    [[nodiscard]] std::optional<size_t> getHistoryRequirement(const std::string &formulaId) const;
+
+    /**
+     * History bound k_h = max hr(phi) over all monitored formulas.
+     *
+     * @return Number of required past steps, or an empty optional if any formula has an unbounded past operator.
+     */
+    [[nodiscard]] std::optional<size_t> getMaxHistoryRequirement() const;
+
+    /**
      * Returns the number of verdicts currently stored by the monitor. Only supported by Hydra2; for other algorithms
      * 0 is returned, which means "not supported" rather than "no verdicts".
      *
