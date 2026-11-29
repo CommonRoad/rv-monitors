@@ -804,5 +804,6 @@ TEST(TestHydra2, nestedQuantifiersOverSameDynamicDomain) {
     // O(E v in D. ...) evaluates the inner domain at earlier time steps
     expectVerdictsWithKnownDomains("G(A u in D. O(E v in D. (v & u)))", trace, {{0, true}, {1, false}, {2, true}},
                                    domains);
-    hydraTestUtils::expectVerdicts("G(A u in D. E v in D. (u & v))", trace, {{0, true}, {1, false}, {2, true}}, domains);
+    hydraTestUtils::expectVerdicts("G(A u in D. E v in D. (u & v))", trace, {{0, true}, {1, false}, {2, true}},
+                                   domains);
 }

@@ -137,8 +137,8 @@ size_t hydraTestUtils::evalHydra(const std::vector<Formula> &formulas,
 }
 
 void hydraTestUtils::expectVerdicts(const std::string &formulaString, const std::shared_ptr<Trace> &trace,
-                    const std::vector<Verdict> &expected,
-                    const std::vector<std::shared_ptr<DomainStorage>> &domains) {
+                                    const std::vector<Verdict> &expected,
+                                    const std::vector<std::shared_ptr<DomainStorage>> &domains) {
     Formula formula = Parser::parse(formulaString);
     formula.setId("R1");
     SCOPED_TRACE(formulaString);
