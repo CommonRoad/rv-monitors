@@ -44,6 +44,7 @@ set(RV_MONITOR_TEST_SRC_FILES
         qmc/test_qmc.cpp
         rewriting/test_basic_rewrite_visitor.cpp
         rewriting/test_rewrite_visitor.cpp
+        rewriting/test_history_requirement_visitor.cpp
         utils/test_lazy_bool.cpp
         utils/test_trace.cpp
         utils/generators/formula_generator/test_formula_generator.cpp

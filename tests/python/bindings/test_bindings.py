@@ -270,6 +270,25 @@ def test_to_tree1():
     assert tree_vis.rootIDs == [0, 3, 4]
 
 
+def test_history_requirement():
+    assert rvm.Parser.parse("G(a -> P[0, 3] b)", "R1").history_requirement == 3
+    assert rvm.Parser.parse("O[0, 2] (a S[0, 4] b)", "R2").history_requirement == 6
+    assert rvm.Parser.parse("a U[0, 4] b", "R3").history_requirement == 0
+    assert rvm.Parser.parse("G(O a)", "R4").history_requirement is None
+
+    formulas = [rvm.Parser.parse("G(P[0, 3] a)", "R1"), rvm.Parser.parse("G(O[0, 5] a)", "R2")]
+    mon = rvm.Hydra2(formulas)
+    assert mon.get_history_requirement("R1") == 3
+    assert mon.get_history_requirement("R2") == 5
+    assert mon.get_max_history_requirement() == 5
+    with pytest.raises(ValueError):
+        mon.get_history_requirement("R3")
+
+    unbounded = rvm.Hydra2([*formulas, rvm.Parser.parse("G(a S b)", "R3")])
+    assert unbounded.get_history_requirement("R3") is None
+    assert unbounded.get_max_history_requirement() is None
+
+
 def test_hydra2_statistics():
     formula = rvm.Parser.parse("G(a S[0, 3] b)", "R1")
     trace = rvm.create_trace({"a", "b"}, [["a", "b"], ["a"], ["a"], ["a"], []])

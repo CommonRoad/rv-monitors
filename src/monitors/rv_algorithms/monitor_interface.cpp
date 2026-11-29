@@ -1,5 +1,7 @@
 #include "monitors/rv_algorithms/monitor_interface.h"
 
+#include <algorithm>
+#include <stdexcept>
 #include <utility>
 
 MonitorInterface::MonitorInterface(Formula formula, const AlgorithmType algorithm, const bool formulaCompatibilityCheck,
@@ -37,6 +39,24 @@ void MonitorInterface::setEvaluationStartTimeStep(const size_t startTimeStep) {
 size_t MonitorInterface::getEvaluationStartTimeStep() const { return evaluationStartTimeStep; }
 
 const std::vector<Formula> &MonitorInterface::getFormulas() const { return formulas; }
+
+std::optional<size_t> MonitorInterface::getHistoryRequirement(const std::string &formulaId) const {
+    for (const auto &formula : formulas)
+        if (formula.getId() == formulaId)
+            return formula.getHistoryRequirement();
+    throw std::invalid_argument("MonitorInterface::getHistoryRequirement: Unknown formula ID " + formulaId);
+}
+
+std::optional<size_t> MonitorInterface::getMaxHistoryRequirement() const {
+    size_t result{0};
+    for (const auto &formula : formulas) {
+        const auto requirement{formula.getHistoryRequirement()};
+        if (!requirement.has_value())
+            return std::nullopt;
+        result = std::max(result, *requirement);
+    }
+    return result;
+}
 
 std::vector<std::shared_ptr<DomainStorage>> &MonitorInterface::getDomains() { return domains; }
 
