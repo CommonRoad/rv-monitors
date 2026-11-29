@@ -102,6 +102,14 @@ class HydraRewriteVisitor : public ExpressionVisitor {
     std::vector<std::shared_ptr<DomainStorage>> domains; //**< Domains known at rewriting time. */
 
     /**
+     * Returns the domain of a variable if it is a constant domain known at rewriting time.
+     *
+     * @param var Variable.
+     * @return Domain, or nullptr if the domain is unknown, dynamic, or a function domain.
+     */
+    [[nodiscard]] const DomainStorage *findConstantDomain(const Variable &var) const;
+
+    /**
      * Checks whether all variables of a quantifier range over constant domains known at rewriting time. Domains which
      * are unknown, dynamic (DomainStorage::isConstDomain() is false), or function domains with parameters depending on
      * other variables are not constant.
@@ -131,8 +139,8 @@ class HydraRewriteVisitor : public ExpressionVisitor {
      * @param keepLastVariable Boolean indicating whether at least one variable should be kept.
      * @return Expression with removed shadowed quantified variables.
      */
-    static std::shared_ptr<Expression> removeUnusedVariables(const std::shared_ptr<FirstOrderOperator> &oper,
-                                                             bool keepLastVariable = false);
+    std::shared_ptr<Expression> removeUnusedVariables(const std::shared_ptr<FirstOrderOperator> &oper,
+                                                      bool keepLastVariable = false);
 
     /**
      * Searches an expression to check if a certain quantified variable is used.

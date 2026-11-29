@@ -46,4 +46,8 @@ bool lower_than_time_step(size_t timeStep, size_t val);
 
 bool raiseIfStepLessThanTwo(size_t timeStep, size_t randomValue);
 
+void expectVerdicts(const std::string &formulaString, const std::shared_ptr<Trace> &trace,
+                    const std::vector<Verdict> &expected,
+                    const std::vector<std::shared_ptr<DomainStorage>> &domains = {});
+
 } // namespace hydraTestUtils

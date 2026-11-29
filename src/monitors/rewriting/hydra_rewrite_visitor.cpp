@@ -52,17 +52,22 @@ bool startsAtZero(const std::shared_ptr<Interval> &interval) {
 HydraRewriteVisitor::HydraRewriteVisitor(std::vector<std::shared_ptr<DomainStorage>> domains)
     : domains(std::move(domains)) {}
 
+const DomainStorage *HydraRewriteVisitor::findConstantDomain(const Variable &var) const {
+    const auto domain{var.getDomain()};
+    if (domain.isFunctionDomain())
+        return nullptr;
+    const auto storage{std::find_if(domains.begin(), domains.end(), [&domain](const auto &dom) {
+        return dom != nullptr and dom->getName() == domain.getName();
+    })};
+    if (storage == domains.end() or not(*storage)->isConstDomain())
+        return nullptr;
+    return storage->get();
+}
+
 bool HydraRewriteVisitor::hasConstantDomains(const FirstOrderOperator &oper) const {
     const auto variables{oper.getVariables()};
-    return std::all_of(variables.begin(), variables.end(), [this](const Variable &var) {
-        const auto domain{var.getDomain()};
-        if (domain.isFunctionDomain())
-            return false;
-        const auto storage{std::find_if(domains.begin(), domains.end(), [&domain](const auto &dom) {
-            return dom != nullptr and dom->getName() == domain.getName();
-        })};
-        return storage != domains.end() and (*storage)->isConstDomain();
-    });
+    return std::all_of(variables.begin(), variables.end(),
+                       [this](const Variable &var) { return findConstantDomain(var) != nullptr; });
 }
 
 void HydraRewriteVisitor::rewrite(Formula &formula) {
@@ -687,8 +692,23 @@ std::shared_ptr<Expression> HydraRewriteVisitor::removeUnusedVariables(const std
             std::string varName = var.getName();
             if (keepLastVariable and oper->getVariables().size() == 1)
                 break;
-            if (not hasUsedQuantifiedVariable(*unary->getLeft(), varName))
+            if (hasUsedQuantifiedVariable(*unary->getLeft(), varName))
+                continue;
+            // An unused variable only changes the result if its domain is empty at the time step of the quantifier.
+            // It can only be removed if the domain is constant and non-empty. If it is dynamic or unknown, it might
+            // be empty at some time step, e.g., E x in D. b is false and A x in D. !b is true then.
+            const auto *domain{findConstantDomain(var)};
+            if (domain == nullptr)
+                continue;
+            if (not domain->empty()) {
                 oper->removeVariable(varName);
+                continue;
+            }
+            // constant empty domain
+            if (std::dynamic_pointer_cast<ExistentialQuantifier>(oper))
+                return std::make_shared<Constant>(false);
+            if (std::dynamic_pointer_cast<UniversalQuantifier>(oper))
+                return std::make_shared<Constant>(true);
         }
         if (oper->getVariables().empty())
             return unary->getLeft();
