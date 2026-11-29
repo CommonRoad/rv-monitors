@@ -1,3 +1,4 @@
+#include "../hydra_test_utils.h"
 #include "monitors/expression_tree/atomic/constant.h"
 #include "monitors/parser/parser.h"
 #include "monitors/rv_algorithms/hydra_2/hydra_monitors/atomic_monitor.h"
@@ -82,4 +83,20 @@ TEST(TestUntilMonitor, testReset) {
     mon2->registerParent(1);
     auto mon{UntilMonitor(formula, mon1, mon2, operatorInterval, 1)};
     EXPECT_NO_THROW(mon.reset());
+}
+
+// Quantifiers only evaluate the sub-monitors of some combinations at a step, so the until, since, and next monitors of
+// the other combinations skip steps.
+TEST(TestUntilMonitor, quantifiedUntilAfterSkippedSteps) {
+    hydraTestUtils::expectVerdicts(
+        "G(E x in D. (x U[2, 5] true))",
+        Utils::createTrace({"a", "b", "c"}, {{"a", "b"}, {"a", "c"}, {"b", "c"}, {"b", "c"}}, {1, 2, 3, 4}),
+        {{1, true}, {2, true}, {3, false}, {4, false}}, hydraTestUtils::threeAtomDomain());
+}
+
+// The until monitor read the value of empty optionals (undefined behavior, non-deterministic verdicts).
+TEST(TestUntilMonitor, untilWithoutUninitializedReads) {
+    hydraTestUtils::expectVerdicts("G(C=2 u, v in D. (v U u))",
+                                   Utils::createTrace({"a", "b", "c"}, {{}, {"c"}}, {5, 6}), {{5, false}, {6, false}},
+                                   hydraTestUtils::threeAtomDomain());
 }

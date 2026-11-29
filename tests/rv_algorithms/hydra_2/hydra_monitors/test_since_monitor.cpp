@@ -257,3 +257,28 @@ TEST(TestSinceMonitor, testLazyEvaluationComplexPredicateFiniteInterval) {
                         {{"a", {0, 1, 0}}, {"raise_if_step_less_than_two", {100, 0, 1000}}})};
     hydraTestUtils::evalHydra(formulas, expSolutions, monitor, trace, "ttt", {});
 }
+
+// O/H/S with a lower bound > 0 ignored the bound if they were first evaluated at the last position.
+TEST(TestSinceMonitor, onceLowerBoundAtLastPosition) {
+    hydraTestUtils::expectVerdicts("G(O[1, 2](a))", Utils::createTrace({"a"}, {{"a"}}, {0}), {{0, false}});
+    hydraTestUtils::expectVerdicts("G(b & O[1, 2](a))", Utils::createTrace({"a", "b"}, {{}, {"a", "b"}}, {0, 1}),
+                                   {{0, false}, {1, false}});
+}
+
+TEST(TestSinceMonitor, historicallyLowerBoundAtLastPosition) {
+    hydraTestUtils::expectVerdicts("G(H[1, 2](a))", Utils::createTrace({"a"}, {{}}, {0}), {{0, true}});
+    hydraTestUtils::expectVerdicts("G(b & H[1, 2](a))", Utils::createTrace({"a", "b"}, {{"a"}, {"b"}}, {0, 1}),
+                                   {{0, false}, {1, true}});
+}
+
+TEST(TestSinceMonitor, sinceLowerBoundAtLastPosition) {
+    hydraTestUtils::expectVerdicts("G(b S[1, 2] a)", Utils::createTrace({"a", "b"}, {{"a"}}, {0}), {{0, false}});
+}
+
+TEST(TestSinceMonitor, sinceAfterSkippedSteps) {
+    hydraTestUtils::expectVerdicts("G(q & (q S p))",
+                                   Utils::createTrace({"p", "q"}, {{"p"}, {}, {}, {"q"}}, {5, 6, 8, 11}),
+                                   {{5, false}, {6, false}, {8, false}, {11, false}});
+    hydraTestUtils::expectVerdicts("G(q -> O[1, 1](p))", Utils::createTrace({"p", "q"}, {{}, {"p", "q"}}, {6, 7}),
+                                   {{6, true}, {7, false}});
+}

@@ -1,4 +1,5 @@
 #include "hydra_test_utils.h"
+#include "monitors/collections/domain.h"
 #include "monitors/parser/parser.h"
 #include <gtest/gtest.h>
 
@@ -143,4 +144,9 @@ void hydraTestUtils::expectVerdicts(const std::string &formulaString, const std:
     formula.setId("R1");
     SCOPED_TRACE(formulaString);
     hydraTestUtils::executeHydraEval(trace, {formula}, {expected}, domains);
+}
+
+std::vector<std::shared_ptr<DomainStorage>> hydraTestUtils::threeAtomDomain() {
+    return {std::make_shared<DomainStorage>(
+        DomainStorage("D", {"a", "b", "c"}, [](const std::any &val) { return std::any_cast<const char *>(val); }))};
 }

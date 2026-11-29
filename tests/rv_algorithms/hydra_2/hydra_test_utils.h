@@ -50,4 +50,6 @@ void expectVerdicts(const std::string &formulaString, const std::shared_ptr<Trac
                     const std::vector<Verdict> &expected,
                     const std::vector<std::shared_ptr<DomainStorage>> &domains = {});
 
+std::vector<std::shared_ptr<DomainStorage>> threeAtomDomain();
+
 } // namespace hydraTestUtils

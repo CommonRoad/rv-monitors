@@ -84,6 +84,19 @@ TEST(TestPreviousMonitor, testReset) {
     EXPECT_NO_THROW(mon.reset());
 }
 
+// Short-circuiting skipped steps of the temporal monitors, which left their head positions in a wrong state.
+TEST(TestPreviousMonitor, previousAfterSkippedSteps) {
+    hydraTestUtils::expectVerdicts("G(q -> P[0, 3](G(r)))",
+                                   Utils::createTrace({"q", "r"}, {{}, {"q"}, {"q", "r"}}, {1, 2, 3}),
+                                   {{1, true}, {2, false}, {3, false}});
+}
+
+TEST(TestPreviousMonitor, quantifiedPreviousAfterSkippedSteps) {
+    hydraTestUtils::expectVerdicts("G(Q[0.0, 0.4] x in D. (P[0, 2](r) & x))",
+                                   Utils::createTrace({"a", "b", "c", "r"}, {{"b", "c", "r"}, {"b", "c"}}, {12, 14}),
+                                   {{12, true}, {14, false}}, hydraTestUtils::threeAtomDomain());
+}
+
 // P did not check whether the domain value exists at the previous step, so P(!p(x)) held for a value x which was not
 // yet in the domain there (as for X, U, and S).
 TEST(TestPreviousMonitor, previousChecksValidityOfDomainValueAtPreviousStep) {
