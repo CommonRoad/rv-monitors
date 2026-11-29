@@ -25,6 +25,8 @@ enum FormulaEvaluationMode {
  */
 class MonitorInterface {
   public:
+    virtual ~MonitorInterface() = default;
+
     /**
      * Constructor for monitor.
      *
