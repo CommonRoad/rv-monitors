@@ -162,6 +162,14 @@ class Formula {
     [[nodiscard]] bool checkCompatibility(std::vector<MonitoringProperties> formulaTypes) const;
 
     /**
+     * Computes the history requirement hr(phi) of this formula (see HistoryRequirementVisitor), i.e., the number of
+     * past steps needed to evaluate it (time units of the trace time stamps, i.e., steps since tau_i = i).
+     *
+     * @return Number of required past steps, or an empty optional if the formula contains an unbounded past operator.
+     */
+    [[nodiscard]] std::optional<size_t> getHistoryRequirement() const;
+
+    /**
      * Checks whether a temporal operator is included by the formula.
      *
      * @param tempOp Symbol of temporal operator.

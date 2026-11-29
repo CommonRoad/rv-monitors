@@ -32,7 +32,8 @@ NB_MODULE(_rvm, m) {
     nb::class_<Formula>(m, "Formula")
         .def("__str__", &Formula::to_string)
         .def_prop_rw("id", &Formula::getId, &Formula::setId)
-        .def("to_nnf", &Formula::toNnf);
+        .def("to_nnf", &Formula::toNnf)
+        .def_prop_ro("history_requirement", &Formula::getHistoryRequirement);
 
     nb::class_<EventValue<bool>>(m, "BoolEventValue")
         .def(nb::init<bool>())

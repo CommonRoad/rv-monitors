@@ -14,6 +14,8 @@ RVMonitor::verify(const std::shared_ptr<Trace> &trace, const std::vector<std::sh
     if (configuration.performanceMeasurement)
         startTime = ExecutionStatistic::start();
 
+    if (startTimeStep > 0 and configuration.algorithm != hydra_2_mtl)
+        throw std::invalid_argument("RVMonitor::verify: A start time step is only supported by Hydra2.");
     monitor->setEvaluationStartTimeStep(startTimeStep);
     auto verdict{monitor->evaluate(trace, domains, formulaIDs)};
 
@@ -214,6 +216,12 @@ MonitorConfiguration RVMonitor::getConfiguration() const { return configuration;
 std::map<std::string, std::map<size_t, std::vector<std::vector<DomainValue>>>> RVMonitor::getMfotlRes() const {
     return monitor->getViolatingDomainValues();
 }
+
+std::optional<size_t> RVMonitor::getHistoryRequirement(const std::string &formulaId) const {
+    return monitor->getHistoryRequirement(formulaId);
+}
+
+std::optional<size_t> RVMonitor::getMaxHistoryRequirement() const { return monitor->getMaxHistoryRequirement(); }
 
 size_t RVMonitor::getNumStoredVerdicts() const {
     if (const auto *hydra2 = dynamic_cast<const Hydra2 *>(monitor.get()))

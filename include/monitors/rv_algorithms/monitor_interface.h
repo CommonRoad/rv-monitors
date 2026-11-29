@@ -25,6 +25,8 @@ enum FormulaEvaluationMode {
  */
 class MonitorInterface {
   public:
+    virtual ~MonitorInterface() = default;
+
     /**
      * Constructor for monitor.
      *
@@ -97,6 +99,23 @@ class MonitorInterface {
      * @return List of formulas to monitor.
      */
     [[nodiscard]] const std::vector<Formula> &getFormulas() const;
+
+    /**
+     * History requirement hr(phi) of one monitored formula, i.e., the number of past steps needed to evaluate it
+     * (see HistoryRequirementVisitor).
+     *
+     * @param formulaId ID of formula.
+     * @return Number of required past steps, or an empty optional if the formula has an unbounded past operator.
+     * @throws std::invalid_argument if no formula with this ID is monitored.
+     */
+    [[nodiscard]] std::optional<size_t> getHistoryRequirement(const std::string &formulaId) const;
+
+    /**
+     * History bound k_h = max hr(phi) over all monitored formulas.
+     *
+     * @return Number of required past steps, or an empty optional if any formula has an unbounded past operator.
+     */
+    [[nodiscard]] std::optional<size_t> getMaxHistoryRequirement() const;
 
     /**
      * Getter for domains.

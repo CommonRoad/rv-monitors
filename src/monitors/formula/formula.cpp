@@ -1,6 +1,7 @@
 #include "monitors/formula/formula.h"
 #include "monitors/expression_tree/nary/bool/xor.h"
 #include "monitors/formula/nff.h"
+#include "monitors/rewriting/history_requirement_visitor.h"
 #include "monitors/utils/utils.h"
 #include <regex>
 
@@ -85,6 +86,8 @@ bool Formula::includeTemporalOperator(char tempOp) {
     auto formulaString = getExpr()->to_string();
     return formulaString.find(tempOp) != std::string::npos;
 }
+
+std::optional<size_t> Formula::getHistoryRequirement() const { return HistoryRequirementVisitor::compute(expr); }
 
 void Formula::setId(const std::string &identifier) { id = identifier; }
 
