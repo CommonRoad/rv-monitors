@@ -1083,6 +1083,87 @@ std::string describe(const Case &c, const Check &check, const Mode mode) {
 // Test driver
 // ---------------------------------------------------------------------------------------------------------------------
 
+NodePtr deepCopy(const NodePtr &n) {
+    auto c{std::make_shared<Node>(*n)};
+    for (auto &ch : c->ch)
+        ch = deepCopy(ch);
+    return c;
+}
+void collectNodes(const NodePtr &n, std::vector<NodePtr> &out) {
+    out.push_back(n);
+    for (const auto &ch : n->ch)
+        collectNodes(ch, out);
+}
+bool bindsVar(const NodePtr &n, const std::string &v) {
+    if (std::find(n->vars.begin(), n->vars.end(), v) != n->vars.end())
+        return true;
+    for (const auto &ch : n->ch)
+        if (bindsVar(ch, v))
+            return true;
+    return false;
+}
+bool usesVarName(const NodePtr &n, const std::string &v) {
+    if (n->name == v or std::find(n->args.begin(), n->args.end(), v) != n->args.end())
+        return true;
+    for (const auto &ch : n->ch)
+        if (usesVarName(ch, v))
+            return true;
+    return false;
+}
+NodePtr derive(Generator &g, const NodePtr &src) {
+    NodePtr f{deepCopy(src)};
+    const size_t kind{g.uniform(0, 4)};
+    if (kind == 0) {
+        std::vector<NodePtr> nodes;
+        collectNodes(f, nodes);
+        std::vector<NodePtr> leaves;
+        for (const auto &n : nodes)
+            if (n->ch.empty())
+                leaves.push_back(n);
+        auto &l{leaves.at(g.uniform(0, leaves.size() - 1))};
+        l->op = Op::Atom;
+        l->name = "q";
+        l->args.clear();
+        return f;
+    }
+    auto w{std::make_shared<Node>()};
+    if (kind == 1 or kind == 2) {
+        w->op = kind == 1 ? Op::Next : Op::Prev;
+        w->iv.lo = 0;
+        w->iv.hi = g.uniform(0, 2);
+        w->iv.inf = false;
+        w->ch = {f};
+        return w;
+    }
+    if (kind == 3) {
+        auto a{std::make_shared<Node>()};
+        a->op = Op::Atom;
+        a->name = "p";
+        w->op = g.chance(0.5) ? Op::Or : Op::And;
+        w->ch = {f, a};
+        return w;
+    }
+    // nest the whole formula under a quantifier over a fresh variable
+    for (const char *v : {"y", "x"}) {
+        if (bindsVar(f, v) or usesVarName(f, v))
+            continue;
+        auto pr{std::make_shared<Node>()};
+        pr->op = Op::Pred;
+        pr->predIdx = 0;
+        pr->name = kPredicates.at(0).name;
+        pr->args = {v};
+        auto body{std::make_shared<Node>()};
+        body->op = g.chance(0.5) ? Op::Or : Op::And;
+        body->ch = {f, pr};
+        w->op = g.chance(0.5) ? Op::Forall : Op::Exists;
+        w->vars = {v};
+        w->numDomain = true;
+        w->ch = {body};
+        return w;
+    }
+    return f;
+}
+
 Case randomCase(Generator &g, const size_t maxFormulas, const bool equidistant) {
     constexpr size_t kMaxDepth{4};
     constexpr size_t kTracesPerCase{3};
@@ -1090,7 +1171,10 @@ Case randomCase(Generator &g, const size_t maxFormulas, const bool equidistant) 
     Case c;
     const size_t numFormulas{g.uniform(1, maxFormulas)};
     for (size_t k{0}; k < numFormulas; ++k)
-        c.formulas.push_back(g.formula(g.uniform(1, kMaxDepth)));
+        if (k > 0 and g.chance(0.8))
+            c.formulas.push_back(derive(g, c.formulas.at(g.uniform(0, k - 1))));
+        else
+            c.formulas.push_back(g.formula(g.uniform(1, kMaxDepth)));
     for (size_t tIdx{0}; tIdx < kTracesPerCase; ++tIdx)
         c.traces.push_back(randomTrace(g, kMaxTraceLength, equidistant));
     static const std::vector<double> priorities{0.0, 0.0, 1.0};

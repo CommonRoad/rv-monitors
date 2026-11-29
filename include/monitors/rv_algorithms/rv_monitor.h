@@ -95,7 +95,8 @@ class RVMonitor {
      * @param domains List of domains.
      * @param formulas List of formulas which should be evaluated.
      * @param startTimeStep First time step which is evaluated (see MonitorInterface::setEvaluationStartTimeStep).
-     * Earlier events only serve as context for past operators.
+     * Earlier events only serve as context for past operators. A start time step > 0 is only supported by Hydra2;
+     * otherwise std::invalid_argument is thrown.
      * @return Verdict for each evaluated time step of trace.
      */
     std::map<std::string, std::vector<Verdict>> verify(const std::shared_ptr<Trace> &trace,
@@ -128,6 +129,21 @@ class RVMonitor {
      * @return Map containing violating domain values per rule and time step.
      */
     [[nodiscard]] std::map<std::string, std::map<size_t, std::vector<std::vector<DomainValue>>>> getMfotlRes() const;
+
+    /**
+     * History requirement hr(phi) of one monitored formula, i.e., the number of past steps needed to evaluate it.
+     *
+     * @param formulaId ID of formula.
+     * @return Number of required past steps, or an empty optional if the formula has an unbounded past operator.
+     */
+    [[nodiscard]] std::optional<size_t> getHistoryRequirement(const std::string &formulaId) const;
+
+    /**
+     * History bound k_h = max hr(phi) over all monitored formulas.
+     *
+     * @return Number of required past steps, or an empty optional if any formula has an unbounded past operator.
+     */
+    [[nodiscard]] std::optional<size_t> getMaxHistoryRequirement() const;
 
     /**
      * Returns the number of verdicts currently stored by the monitor. Only supported by Hydra2; for other algorithms

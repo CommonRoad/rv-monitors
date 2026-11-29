@@ -10,6 +10,7 @@
 #include "monitors/rv_algorithms/hydra_2/hydra_monitors/quote_monitor.h"
 #include "monitors/rv_algorithms/hydra_2/hydra_monitors/universal_monitor.h"
 
+#include <algorithm>
 #include <cmath>
 
 void executeTest(Formula inputFormula, const std::string &expectedFormulaStringReordered,
@@ -439,6 +440,45 @@ TEST(TestHydraCreation, testCountingNested) {
     std::vector<std::shared_ptr<DomainStorage>> domains{std::make_shared<DomainStorage>(dom1),
                                                         std::make_shared<DomainStorage>(dom2)};
     executeTest(formula, expectedFormula, predicateCosts, domains);
+}
+
+namespace {
+size_t countMonitors(const std::shared_ptr<Hydra2Monitor> &monitor, const std::string &symbol) {
+    std::map<size_t, std::tuple<std::string, std::vector<size_t>>> tree;
+    monitor->to_tree(tree);
+    return std::count_if(tree.begin(), tree.end(),
+                         [&symbol](const auto &node) { return std::get<0>(node.second) == symbol; });
+}
+
+size_t createAndCount(const std::string &formulaStr, const bool connectedEval, const std::string &symbol) {
+    Formula formula = Parser::parse(formulaStr);
+    formula.setId("R1");
+    DomainStorage dom{"D0", {"a", "b"}, [](const std::any &val) { return std::any_cast<const char *>(val); }};
+    const std::vector<std::shared_ptr<DomainStorage>> domains{std::make_shared<DomainStorage>(dom)};
+    HydraCreationVisitor2 hcv{HydraCreationVisitor2({}, false, true, domains)};
+    return countMonitors(hcv.createMonitor(formula, 0, connectedEval), symbol);
+}
+} // namespace
+
+TEST(TestHydraCreation, testQuantifierSharedIfIdentical) {
+    // the same counting quantifier occurs twice: one monitor with, two without sharing
+    const std::string formula{"(C>=1 x in D0. p(x)) & X(C>=1 x in D0. p(x))"};
+    EXPECT_EQ(createAndCount(formula, true, "C"), 1);
+    EXPECT_EQ(createAndCount(formula, false, "C"), 2);
+}
+
+TEST(TestHydraCreation, testQuantifiersSharedAllKinds) {
+    EXPECT_EQ(createAndCount("(A x in D0. p(x)) & X(A x in D0. p(x))", true, "A"), 1);
+    EXPECT_EQ(createAndCount("(E x in D0. p(x)) | X(E x in D0. p(x))", true, "E"), 1);
+    EXPECT_EQ(createAndCount("(A x in D0. E y in D0. r(x, y)) & X(A x in D0. E y in D0. r(x, y))", true, "A"), 1);
+    EXPECT_EQ(createAndCount("(A x in D0. E y in D0. r(x, y)) & X(A x in D0. E y in D0. r(x, y))", true, "E"), 1);
+}
+
+TEST(TestHydraCreation, testQuantifierNotSharedIfDifferent) {
+    // different free variable names (or different counting parameters) are not merged
+    EXPECT_EQ(createAndCount("(C>=1 x in D0. p(x)) & X(C>=1 y in D0. p(y))", true, "C"), 2);
+    EXPECT_EQ(createAndCount("(C>=1 x in D0. p(x)) & X(C>=2 x in D0. p(x))", true, "C"), 2);
+    EXPECT_EQ(createAndCount("(A x in D0. p(x)) & X(A x in D0. q(x))", true, "A"), 2);
 }
 
 TEST(TestHydraCreation, testInvalidPredicateCost) {

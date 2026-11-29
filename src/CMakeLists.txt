@@ -49,6 +49,7 @@ set(RV_MONITOR_SRC_FILES
         monitors/rewriting/rewrite_visitor.cpp
         monitors/rewriting/mtl_rewrite_visitor.cpp
         monitors/rewriting/hydra_rewrite_visitor.cpp
+        monitors/rewriting/history_requirement_visitor.cpp
         monitors/rv_algorithms/monitor_interface.cpp
         monitors/rv_algorithms/rv_monitor.cpp
         monitors/rv_algorithms/btt_fsm/btt_fsm.cpp
@@ -158,6 +159,7 @@ set(RV_MONITOR_HDR_FILES
         monitors/rewriting/rewrite_visitor.h
         monitors/rewriting/mtl_rewrite_visitor.h
         monitors/rewriting/hydra_rewrite_visitor.h
+        monitors/rewriting/history_requirement_visitor.h
         monitors/rv_algorithms/monitor_interface.h
         monitors/rv_algorithms/rv_monitor.h
         monitors/rv_algorithms/btt_fsm/btt_fsm.h
