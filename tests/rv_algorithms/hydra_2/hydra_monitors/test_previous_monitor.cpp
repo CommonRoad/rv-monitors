@@ -1,3 +1,5 @@
+#include "../hydra_test_utils.h"
+#include "monitors/collections/domain.h"
 #include "monitors/parser/parser.h"
 #include "monitors/rv_algorithms/hydra_2/hydra_monitors/atomic_monitor.h"
 #include "monitors/rv_algorithms/hydra_2/hydra_monitors/previous_monitor.h"
@@ -80,4 +82,31 @@ TEST(TestPreviousMonitor, testReset) {
     mon1->registerParent(1);
     auto mon{PreviousMonitor(formula, mon1, IntervalTemporalOperator(0, 4), 1)};
     EXPECT_NO_THROW(mon.reset());
+}
+
+// P did not check whether the domain value exists at the previous step, so P(!p(x)) held for a value x which was not
+// yet in the domain there (as for X, U, and S).
+TEST(TestPreviousMonitor, previousChecksValidityOfDomainValueAtPreviousStep) {
+    const auto trace{hydraTestUtils::createTraceWithVariable(
+        3, {std::make_shared<Function<bool, size_t, std::string>>(Function<bool, size_t, std::string>(
+               "p", {"timeStep", "val"}, [](size_t, const std::string &) { return false; },
+               hydraTestUtils::sizeTStringArgs))})};
+    // D = {a} at time step 0 and {a, b} afterwards
+    auto domainFunction{
+        std::make_shared<Function<std::vector<std::any>, size_t>>(Function<std::vector<std::any>, size_t>(
+            "dynDomain", {"stepNumber"},
+            [](const size_t step) {
+                return step == 0 ? std::vector<std::any>{std::string("a")}
+                                 : std::vector<std::any>{std::string("a"), std::string("b")};
+            },
+            hydraTestUtils::createDomain3Arguments))};
+    const std::vector domains{std::make_shared<DomainStorage>(DomainStorage(
+        "D", domainFunction, [](const std::any &val) { return std::any_cast<std::string>(val); },
+        [](const size_t timeStep, const std::any &val) {
+            return std::any_cast<std::string>(val) != "b" or timeStep >= 1;
+        }))};
+    // At step 1, x = b does not exist at step 0, so the universally quantified P(!p(x)) is violated.
+    Formula formula = Parser::parse("A x in D. P(!p(x))");
+    formula.setId("R1");
+    hydraTestUtils::executeHydraEval(trace, {formula}, {{{0, false}, {1, false}, {2, true}}}, domains);
 }
