@@ -777,3 +777,32 @@ TEST(TestHydra2, shadowedVariable) {
     expectVerdictsWithKnownDomains("G(A x in D0. E x in D1. p(x))", trace, {{0, true}, {1, true}}, domains);
     hydraTestUtils::expectVerdicts("G(A x in D0. E x in D1. p(x))", trace, {{0, true}, {1, true}}, domains);
 }
+
+// Nested quantifiers over the same dynamic domain share its storage. The inner quantifier replaced the values the outer
+// one iterated over (heap-use-after-free), and under a temporal operator it also changed them to the domain of another
+// time step.
+TEST(TestHydra2, nestedQuantifiersOverSameDynamicDomain) {
+    // D = {} at time step 0, {a, b} at time step 1, and {a} at time step 2
+    auto domainFunction{
+        std::make_shared<Function<std::vector<std::any>, size_t>>(Function<std::vector<std::any>, size_t>(
+            "dynDomain", {"stepNumber"},
+            [](const size_t step) {
+                return step == 0   ? std::vector<std::any>{}
+                       : step == 1 ? std::vector<std::any>{"a", "b"}
+                                   : std::vector<std::any>{"a"};
+            },
+            [](const std::vector<DomainValue> &args) {
+                return std::tuple<size_t>{std::any_cast<size_t>(args.at(0).getValue())};
+            }))};
+    const std::vector domains{std::make_shared<DomainStorage>(DomainStorage(
+        "D", domainFunction, [](const std::any &val) { return std::any_cast<const char *>(val); },
+        [](size_t, const std::any &) { return true; }))};
+    const auto trace{Utils::createTrace({"a", "b"}, {{"a"}, {"b"}, {"a", "b"}}, {0, 1, 2})};
+    // step 1: u = a is false, step 2: u = a holds for v = a
+    expectVerdictsWithKnownDomains("G(A u in D. E v in D. (u & v))", trace, {{0, true}, {1, false}, {2, true}},
+                                   domains);
+    // O(E v in D. ...) evaluates the inner domain at earlier time steps
+    expectVerdictsWithKnownDomains("G(A u in D. O(E v in D. (v & u)))", trace, {{0, true}, {1, false}, {2, true}},
+                                   domains);
+    hydraTestUtils::expectVerdicts("G(A u in D. E v in D. (u & v))", trace, {{0, true}, {1, false}, {2, true}}, domains);
+}
