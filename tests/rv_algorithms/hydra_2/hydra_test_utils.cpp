@@ -1,4 +1,5 @@
 #include "hydra_test_utils.h"
+#include "monitors/parser/parser.h"
 #include <gtest/gtest.h>
 
 bool hydraTestUtils::higher_than_time_step(size_t timeStep, size_t val) { return val > timeStep; }
@@ -133,4 +134,13 @@ size_t hydraTestUtils::evalHydra(const std::vector<Formula> &formulas,
             failure++;
     }
     return failure;
+}
+
+void hydraTestUtils::expectVerdicts(const std::string &formulaString, const std::shared_ptr<Trace> &trace,
+                    const std::vector<Verdict> &expected,
+                    const std::vector<std::shared_ptr<DomainStorage>> &domains) {
+    Formula formula = Parser::parse(formulaString);
+    formula.setId("R1");
+    SCOPED_TRACE(formulaString);
+    hydraTestUtils::executeHydraEval(trace, {formula}, {expected}, domains);
 }
