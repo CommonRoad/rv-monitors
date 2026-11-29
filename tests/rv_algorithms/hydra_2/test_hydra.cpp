@@ -660,6 +660,20 @@ std::vector<std::shared_ptr<DomainStorage>> atomDomain() {
         DomainStorage("D", {"a", "b"}, [](const std::any &val) { return std::any_cast<const char *>(val); }))};
 }
 
+// D = {a} at time step 0 and {b} afterwards
+std::vector<std::shared_ptr<DomainStorage>> dynamicDomain() {
+    auto domainFunction{
+        std::make_shared<Function<std::vector<std::any>, size_t>>(Function<std::vector<std::any>, size_t>(
+            "dynDomain", {"stepNumber"},
+            [](const size_t step) { return step == 0 ? std::vector<std::any>{"a"} : std::vector<std::any>{"b"}; },
+            [](const std::vector<DomainValue> &args) {
+                return std::tuple<size_t>{std::any_cast<size_t>(args.at(0).getValue())};
+            }))};
+    return {std::make_shared<DomainStorage>(DomainStorage(
+        "D", domainFunction, [](const std::any &val) { return std::any_cast<const char *>(val); },
+        [](size_t, const std::any &) { return true; }))};
+}
+
 // D is empty at time step 0 and {a} afterwards.
 std::vector<std::shared_ptr<DomainStorage>> initiallyEmptyDomain() {
     auto domainFunction{
@@ -697,6 +711,248 @@ void expectVerdictsWithKnownDomains(const std::string &formulaString, const std:
 }
 
 } // namespace
+
+// In mode globally_early_termination, the short-circuited O[1, 1] ignored its lower bound at the violating step.
+TEST(TestHydra2, earlyTerminationAfterSkippedSteps) {
+    const std::shared_ptr<Trace> trace = Utils::createTrace({"p", "q"}, {{}, {"p", "q"}}, {6, 7});
+    Formula formula = Parser::parse("G(q -> O[1, 1](p))");
+    formula.setId("R1");
+    for (const bool connectedEval : {false, true})
+        for (const bool reordering : {false, true})
+            for (const bool shortCircuiting : {false, true}) {
+                auto monitor{Hydra2({formula}, connectedEval, reordering, shortCircuiting, globally_early_termination)};
+                for (size_t run{0}; run < 2; ++run)
+                    EXPECT_EQ(monitor.evaluate(trace).at("R1"), (std::vector<Verdict>{{7, false}}));
+            }
+}
+
+// In mode initial_step, the short-circuited S[2, 5] ignored its lower bound.
+TEST(TestHydra2, initialStepAfterSkippedSteps) {
+    const std::shared_ptr<Trace> trace = Utils::createTrace({"p", "q"}, {{"p"}, {"p"}, {"q"}}, {1, 2, 3});
+    Formula formula = Parser::parse("F((q S[2, 5] p) & !p)");
+    formula.setId("R1");
+    for (const bool connectedEval : {false, true})
+        for (const bool reordering : {false, true})
+            for (const bool shortCircuiting : {false, true}) {
+                auto monitor{Hydra2({formula}, connectedEval, reordering, shortCircuiting, initial_step)};
+                for (size_t run{0}; run < 2; ++run)
+                    EXPECT_FALSE(monitor.evaluate(trace).at("R1").at(0).value);
+            }
+}
+
+// For a right-hand side probability of 0.32, rounding made the satisfaction probability of `true U right` and
+// `true S right` 1.0000000000000004, which triggered the assertion in the Hydra2Monitor constructor (debug builds).
+TEST(TestHydra2, satisfactionProbabilityIsClamped) {
+    const std::shared_ptr<Trace> trace = hydraTestUtils::createTraceWithVariable(
+        3,
+        {std::make_shared<Function<bool, size_t, size_t>>(
+            Function<bool, size_t, size_t>("equal_to_time_step", {"timeStep", "val"},
+                                           hydraTestUtils::equal_to_time_step, hydraTestUtils::twoSizeTArgs))},
+        ConstantCollection({ConstantValue{
+            "one", 1ul, [](const std::any &val) { return std::to_string(std::any_cast<size_t>(val)); }}}));
+    const std::map<std::string, std::array<double, 3>> costs{{"equal_to_time_step", {1.0, 0.32, 0.0}}};
+    std::vector<Formula> formulas{Parser::parse("G(F(equal_to_time_step('one')))"),
+                                  Parser::parse("G(O(equal_to_time_step('one')))")};
+    formulas[0].setId("R1");
+    formulas[1].setId("R2");
+    for (const bool connectedEval : {false, true})
+        for (const bool reordering : {false, true})
+            for (const bool shortCircuiting : {false, true}) {
+                auto monitor{Hydra2(formulas, connectedEval, reordering, shortCircuiting, globally, {}, costs)};
+                const auto result{monitor.evaluate(trace)};
+                EXPECT_EQ(result.at("R1"), (std::vector<Verdict>{{0, true}, {1, true}, {2, false}}));
+                EXPECT_EQ(result.at("R2"), (std::vector<Verdict>{{0, false}, {1, true}, {2, true}}));
+            }
+}
+
+// With connected evaluation, identical root formulas share a monitor and the formula ID of the first formula was
+// overwritten by the one of the second formula.
+TEST(TestHydra2, identicalFormulasWithConnectedEvaluation) {
+    const std::shared_ptr<Trace> trace = Utils::createTrace({"a"}, {{"a"}, {}}, {0, 1});
+    std::vector<Formula> formulas{Parser::parse("G(a)"), Parser::parse("G(a)"), Parser::parse("G(!a)")};
+    formulas[0].setId("R1");
+    formulas[1].setId("R2");
+    formulas[2].setId("R3");
+    for (const auto mode : {globally, globally_early_termination}) {
+        auto monitor{Hydra2(formulas, true, false, false, mode)};
+        const auto result{monitor.evaluate(trace)};
+        EXPECT_EQ(result.size(), 3);
+        EXPECT_EQ(result.count("R1"), 1);
+        EXPECT_EQ(result.count("R2"), 1);
+        EXPECT_EQ(result.count("R3"), 1);
+    }
+    hydraTestUtils::executeHydraEval(trace, formulas,
+                                     {{{0, true}, {1, false}}, {{0, true}, {1, false}}, {{0, false}, {1, true}}});
+}
+
+// E x. !φ was rewritten to !E x. φ.
+TEST(TestHydra2, existentialQuantifierNotSwappedWithNegation) {
+    hydraTestUtils::expectVerdicts("G(E x in D. !x)", Utils::createTrace({"a", "b"}, {{"a"}, {"a", "b"}}, {0, 1}),
+                                   {{0, true}, {1, false}}, atomDomain());
+}
+
+// E x in D. O(φ) and E x in D. F(φ) were rewritten to O(E x in D. φ) and F(E x in D. φ) even if D depends on the time
+// step. Then D is evaluated at another time step (preliminaries: the domain of a quantifier is the one at the time step
+// where it is evaluated).
+TEST(TestHydra2, existentialQuantifierNotSwappedWithTemporalOperatorForDynamicDomain) {
+    // At step 1, x ranges over D(1) = {b}, and b never held, so the formula is violated.
+    expectVerdictsWithKnownDomains("G(E x in D. O(x))", Utils::createTrace({"a", "b"}, {{"a"}, {}}, {0, 1}),
+                                   {{0, true}, {1, false}}, dynamicDomain());
+    // At step 0, x ranges over D(0) = {a}, and a holds at step 1 only; at step 1, x ranges over {b}.
+    expectVerdictsWithKnownDomains("G(E x in D. F(x))", Utils::createTrace({"a", "b"}, {{}, {"a"}}, {0, 1}),
+                                   {{0, true}, {1, false}}, dynamicDomain());
+}
+
+// E x in D. O(φ) is still swapped for constant domains known at creation, and the verdicts do not depend on whether
+// the domain is known at creation.
+TEST(TestHydra2, existentialQuantifierSwappedWithTemporalOperatorForConstantDomain) {
+    Formula formula = Parser::parse("E x in D. O(x)");
+    HydraRewriteVisitor rwv{atomDomain()};
+    rwv.rewrite(formula);
+    EXPECT_EQ(formula.getExpr()->to_string(), "(true S E x in D. x)");
+    Formula formula2 = Parser::parse("E x in D. O(x)");
+    HydraRewriteVisitor rwvUnknown;
+    rwvUnknown.rewrite(formula2);
+    EXPECT_EQ(formula2.getExpr()->to_string(), "E x in D. (true S x)");
+
+    const auto trace{Utils::createTrace({"a", "b"}, {{"a"}, {}, {"b"}}, {0, 1, 2})};
+    expectVerdictsWithKnownDomains("G(E x in D. O(x))", trace, {{0, true}, {1, true}, {2, true}}, atomDomain());
+    expectVerdictsWithKnownDomains("G(E x in D. F(x))", trace, {{0, true}, {1, true}, {2, true}}, atomDomain());
+    hydraTestUtils::expectVerdicts("G(E x in D. O(x))", trace, {{0, true}, {1, true}, {2, true}}, atomDomain());
+    hydraTestUtils::expectVerdicts("G(E x in D. F(x))", trace, {{0, true}, {1, true}, {2, true}}, atomDomain());
+}
+
+// C=1 x. !φ was rewritten to !C=1 x. φ and C=1 x. F φ to F C=1 x. φ.
+TEST(TestHydra2, countingQuantifierNotSwappedWithUnaryOperator) {
+    hydraTestUtils::expectVerdicts("G(C=1 x in D. !x)", Utils::createTrace({"a", "b"}, {{"a"}}, {0}), {{0, true}},
+                                   atomDomain());
+    hydraTestUtils::expectVerdicts("G(C=1 x in D. F(x))", Utils::createTrace({"a", "b"}, {{"a"}, {"b"}}, {0, 1}),
+                                   {{0, false}, {1, true}}, atomDomain());
+}
+
+// Q[0.0, 0.4] x. !φ was rewritten to !Q[0.0, 0.4] x. φ.
+TEST(TestHydra2, quoteQuantifierNotSwappedWithUnaryOperator) {
+    hydraTestUtils::expectVerdicts("G(Q[0.0, 0.4] x in D. !x)", Utils::createTrace({"a", "b"}, {{"a"}}, {0}),
+                                   {{0, false}}, atomDomain());
+}
+
+// E x. G φ was rewritten to G E x. φ.
+TEST(TestHydra2, existentialQuantifierNotSwappedWithGlobally) {
+    hydraTestUtils::expectVerdicts("G(E x in D. G(x))", Utils::createTrace({"a", "b"}, {{"a"}, {"b"}}, {0, 1}),
+                                   {{0, false}, {1, true}}, atomDomain());
+}
+
+// E x. H φ was rewritten to H E x. φ.
+TEST(TestHydra2, existentialQuantifierNotSwappedWithHistorically) {
+    hydraTestUtils::expectVerdicts("G(E x in D. H(x))", Utils::createTrace({"a", "b"}, {{"a"}, {"b"}}, {0, 1}),
+                                   {{0, true}, {1, false}}, atomDomain());
+}
+
+// φ U_I φ was rewritten to φ even if I does not contain 0.
+TEST(TestHydra2, untilWithIdenticalOperandsAndLowerBound) {
+    hydraTestUtils::expectVerdicts("G(a U[1, 2] a)", Utils::createTrace({"a"}, {{"a"}, {}}, {0, 1}),
+                                   {{0, false}, {1, false}});
+}
+
+// φ S_I φ was rewritten to φ even if I does not contain 0.
+TEST(TestHydra2, sinceWithIdenticalOperandsAndLowerBound) {
+    hydraTestUtils::expectVerdicts("G(a S[1, 2] a)", Utils::createTrace({"a"}, {{}, {"a"}}, {0, 1}),
+                                   {{0, false}, {1, false}});
+}
+
+// G_I(false) was rewritten to false even if I does not contain 0 (it holds if no step lies within I).
+TEST(TestHydra2, globallyFalseWithLowerBound) {
+    hydraTestUtils::expectVerdicts("G(G[1, 2](false))", Utils::createTrace({"a"}, {{}, {}}, {0, 5}),
+                                   {{0, true}, {5, true}});
+}
+
+// H_I(false) was rewritten to false even if I does not contain 0 (it holds if no step lies within I).
+TEST(TestHydra2, historicallyFalseWithLowerBound) {
+    hydraTestUtils::expectVerdicts("G(H[1, 2](false))", Utils::createTrace({"a"}, {{}, {}}, {0, 5}),
+                                   {{0, true}, {5, true}});
+}
+
+// Idempotence F(F(φ)) = F(φ), G(G(φ)) = G(φ), O(O(φ)) = O(φ), and H(H(φ)) = H(φ) was applied to bounded operators.
+// Note: these rules do not fire at the moment since the sub-formulas are rewritten to U/S before, so this test and the
+// next one guard against the unsound rules becoming active, e.g., if the rewriting order changes.
+TEST(TestHydra2, idempotenceOnlyWithoutInterval) {
+    hydraTestUtils::expectVerdicts("G(F[0, 1](F[0, 1](a)))", Utils::createTrace({"a"}, {{}, {}, {"a"}}, {0, 1, 2}),
+                                   {{0, true}, {1, true}, {2, true}});
+    hydraTestUtils::expectVerdicts("G(G[0, 1](G[0, 1](a)))", Utils::createTrace({"a"}, {{"a"}, {"a"}, {}}, {0, 1, 2}),
+                                   {{0, false}, {1, false}, {2, false}});
+    hydraTestUtils::expectVerdicts("G(O[0, 1](O[0, 1](a)))", Utils::createTrace({"a"}, {{"a"}, {}, {}}, {0, 1, 2}),
+                                   {{0, true}, {1, true}, {2, true}});
+    hydraTestUtils::expectVerdicts("G(H[0, 1](H[0, 1](a)))", Utils::createTrace({"a"}, {{}, {"a"}, {"a"}}, {0, 1, 2}),
+                                   {{0, false}, {1, false}, {2, false}});
+}
+
+// Absorption F(G(F(φ))) = G(F(φ)), G(F(G(φ))) = F(G(φ)), and H(O(H(φ))) = O(H(φ)) was applied to bounded operators.
+TEST(TestHydra2, absorptionOnlyWithoutInterval) {
+    hydraTestUtils::expectVerdicts("G(F(G[0, 1](F[0, 1](a))))",
+                                   Utils::createTrace({"a"}, {{}, {}, {}, {"a"}}, {0, 1, 2, 3}),
+                                   {{0, true}, {1, true}, {2, true}, {3, true}});
+    hydraTestUtils::expectVerdicts("G(G(F[0, 1](G[0, 1](a))))",
+                                   Utils::createTrace({"a"}, {{"a"}, {"a"}, {}, {}}, {0, 1, 2, 3}),
+                                   {{0, false}, {1, false}, {2, false}, {3, false}});
+    hydraTestUtils::expectVerdicts("G(H(O[0, 1](H[0, 1](a))))",
+                                   Utils::createTrace({"a"}, {{}, {}, {"a"}, {"a"}}, {0, 1, 2, 3}),
+                                   {{0, false}, {1, false}, {2, false}, {3, false}});
+}
+
+// C=1 x. C=1 y. φ was merged to C=1 x, y. φ.
+TEST(TestHydra2, nestedCountingQuantifiersNotMerged) {
+    hydraTestUtils::expectVerdicts("G(C=1 x in D. C=1 y in D. (x | y))", Utils::createTrace({"a", "b"}, {{"a"}}, {0}),
+                                   {{0, true}}, atomDomain());
+}
+
+// Unused variables of counting quantifiers were removed, e.g., C=1 x. a was rewritten to a.
+TEST(TestHydra2, unusedVariableOfCountingQuantifierNotRemoved) {
+    hydraTestUtils::expectVerdicts("G(C=1 x in D. a)", Utils::createTrace({"a", "b"}, {{"a"}, {}}, {0, 1}),
+                                   {{0, false}, {1, false}}, atomDomain());
+    hydraTestUtils::expectVerdicts("G(C=2 x in D. a)", Utils::createTrace({"a", "b"}, {{"a"}, {}}, {0, 1}),
+                                   {{0, true}, {1, false}}, atomDomain());
+}
+
+// Q[0.5, 1.0] x. Q[0.5, 1.0] y. φ was merged to Q[0.5, 1.0] x, y. φ.
+TEST(TestHydra2, nestedQuoteQuantifiersNotMerged) {
+    hydraTestUtils::expectVerdicts("G(Q[0.5, 1.0] x in D. Q[0.5, 1.0] y in D. (x & y))",
+                                   Utils::createTrace({"a", "b"}, {{"a"}}, {0}), {{0, true}}, atomDomain());
+}
+
+// All unused variables of quote quantifiers were removed, so that the quantifier evaluated to its sub-formula.
+TEST(TestHydra2, quoteQuantifierKeepsLastVariable) {
+    hydraTestUtils::expectVerdicts("G(Q[0.0, 0.5] x in D. a)", Utils::createTrace({"a", "b"}, {{}, {"a"}}, {0, 1}),
+                                   {{0, true}, {1, false}}, atomDomain());
+}
+
+// In mode initial_step, the evaluation returned after the first formula, so the other formulas kept the placeholder
+// verdict true.
+TEST(TestHydra2, initialStepEvaluatesAllFormulas) {
+    const std::shared_ptr<Trace> trace = Utils::createTrace({"a", "b"}, {{"a"}, {"b"}}, {0, 1});
+    std::vector<Formula> formulas{Parser::parse("a"), Parser::parse("b"), Parser::parse("F(b)"),
+                                  Parser::parse("a & b")};
+    formulas[0].setId("R1");
+    formulas[1].setId("R2");
+    formulas[2].setId("R3");
+    formulas[3].setId("R4");
+    for (const bool connectedEval : {false, true})
+        for (const bool reordering : {false, true})
+            for (const bool shortCircuiting : {false, true}) {
+                auto monitor{Hydra2(formulas, connectedEval, reordering, shortCircuiting, initial_step)};
+                for (size_t run{0}; run < 2; ++run) {
+                    const auto result{monitor.evaluate(trace)};
+                    ASSERT_EQ(result.size(), 4);
+                    EXPECT_EQ(result.at("R1"), (std::vector<Verdict>{{0, true}}));
+                    EXPECT_EQ(result.at("R2"), (std::vector<Verdict>{{0, false}}));
+                    EXPECT_EQ(result.at("R3"), (std::vector<Verdict>{{0, true}}));
+                    EXPECT_EQ(result.at("R4"), (std::vector<Verdict>{{0, false}}));
+                }
+                const auto filtered{monitor.evaluate(trace, {}, {"R2", "R4"})};
+                ASSERT_EQ(filtered.size(), 2);
+                EXPECT_EQ(filtered.at("R2"), (std::vector<Verdict>{{0, false}}));
+                EXPECT_EQ(filtered.at("R4"), (std::vector<Verdict>{{0, false}}));
+            }
+}
 
 // E x in D. b was rewritten to b and A x in D. !b to !b even if D is empty at some time steps (E x in D. b is false and
 // A x in D. !b is true then).
@@ -794,6 +1050,36 @@ TEST(TestHydra2, shadowedVariable) {
     // dynamic D0 known at creation, and D0 known only at evaluation
     expectVerdictsWithKnownDomains("G(A x in D0. E x in D1. p(x))", trace, {{0, true}, {1, true}}, domains);
     hydraTestUtils::expectVerdicts("G(A x in D0. E x in D1. p(x))", trace, {{0, true}, {1, true}}, domains);
+}
+
+// Nested quantifiers over the same dynamic domain share its storage. The inner quantifier replaced the values the outer
+// one iterated over (heap-use-after-free), and under a temporal operator it also changed them to the domain of another
+// time step.
+TEST(TestHydra2, nestedQuantifiersOverSameDynamicDomain) {
+    // D = {} at time step 0, {a, b} at time step 1, and {a} at time step 2
+    auto domainFunction{
+        std::make_shared<Function<std::vector<std::any>, size_t>>(Function<std::vector<std::any>, size_t>(
+            "dynDomain", {"stepNumber"},
+            [](const size_t step) {
+                return step == 0   ? std::vector<std::any>{}
+                       : step == 1 ? std::vector<std::any>{"a", "b"}
+                                   : std::vector<std::any>{"a"};
+            },
+            [](const std::vector<DomainValue> &args) {
+                return std::tuple<size_t>{std::any_cast<size_t>(args.at(0).getValue())};
+            }))};
+    const std::vector domains{std::make_shared<DomainStorage>(DomainStorage(
+        "D", domainFunction, [](const std::any &val) { return std::any_cast<const char *>(val); },
+        [](size_t, const std::any &) { return true; }))};
+    const auto trace{Utils::createTrace({"a", "b"}, {{"a"}, {"b"}, {"a", "b"}}, {0, 1, 2})};
+    // step 1: u = a is false, step 2: u = a holds for v = a
+    expectVerdictsWithKnownDomains("G(A u in D. E v in D. (u & v))", trace, {{0, true}, {1, false}, {2, true}},
+                                   domains);
+    // O(E v in D. ...) evaluates the inner domain at earlier time steps
+    expectVerdictsWithKnownDomains("G(A u in D. O(E v in D. (v & u)))", trace, {{0, true}, {1, false}, {2, true}},
+                                   domains);
+    hydraTestUtils::expectVerdicts("G(A u in D. E v in D. (u & v))", trace, {{0, true}, {1, false}, {2, true}},
+                                   domains);
 }
 
 // A direct chain of universal quantifiers is one top-level quantifier over both variables: all violating

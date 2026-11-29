@@ -87,6 +87,11 @@ class QuantifierMonitor : public Hydra2Monitor {
     void shiftCombination();
 
     /**
+     * Copies the values of the domains of all variables and resets the iterators.
+     */
+    void snapshotDomains();
+
+    /**
      * Resets the iterators forming the current combination.
      */
     void resetIterators();
@@ -187,9 +192,12 @@ class QuantifierMonitor : public Hydra2Monitor {
     std::map<std::string, std::shared_ptr<Hydra2Monitor>> evalMonitors; //**< Monitors for evaluation. */
     bool shortCircuiting; //**< Boolean indicating whether short-circuiting should be used. */
     std::map<std::string, std::shared_ptr<DomainStorage>>
-        variableValues;                                 //**< Mapping of name of quantified variables to domains. */
-    std::vector<std::vector<std::any>::iterator> iters; //**< Iterators forming the current combination. */
-    std::vector<DomainValue> domainValues;              //**< Domain values. */
+        variableValues; //**< Mapping of name of quantified variables to domains. */
+    std::vector<std::vector<std::any>>
+        domainSnapshots; //**< Values of the domain of each variable in the current step. */
+    std::vector<std::vector<std::any>::iterator>
+        iters;                             //**< Iterators into the snapshots forming the current combination. */
+    std::vector<DomainValue> domainValues; //**< Domain values. */
     std::map<size_t, std::vector<std::vector<DomainValue>>> violations; //**< Violating domain values per time step. */
     std::vector<DomainValue> currentDomainValues;                       //**< Currently evaluated domain values. */
     std::map<std::string, size_t> idOccurrences; //**< Number of occurrences of each combination ID in current step. */
