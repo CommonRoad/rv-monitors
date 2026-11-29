@@ -4,6 +4,7 @@
 #include "monitors/collections/domain.h"
 #include "monitors/expression_tree/unary/temporal/globally.h"
 #include "monitors/parser/parser.h"
+#include "monitors/rewriting/hydra_rewrite_visitor.h"
 
 TEST(TestHydra2, testFormulaType) {
     Formula formulaOne = Parser::parse("G(a -> F(b))", "R1");
@@ -654,6 +655,149 @@ TEST(TestHydra2, testNestedUniversalQuantifierShortCircuits) {
     }
     // nested quantifier: one instead of three evaluations of rel per value of x
     EXPECT_LT(shortCircuit.getNumEvaluations(), noShortCircuit.getNumEvaluations());
+}
+
+namespace {
+
+std::vector<std::shared_ptr<DomainStorage>> atomDomain() {
+    return {std::make_shared<DomainStorage>(
+        DomainStorage("D", {"a", "b"}, [](const std::any &val) { return std::any_cast<const char *>(val); }))};
+}
+
+// D is empty at time step 0 and {a} afterwards.
+std::vector<std::shared_ptr<DomainStorage>> initiallyEmptyDomain() {
+    auto domainFunction{
+        std::make_shared<Function<std::vector<std::any>, size_t>>(Function<std::vector<std::any>, size_t>(
+            "dynDomain", {"stepNumber"},
+            [](const size_t step) { return step == 0 ? std::vector<std::any>{} : std::vector<std::any>{"a"}; },
+            [](const std::vector<DomainValue> &args) {
+                return std::tuple<size_t>{std::any_cast<size_t>(args.at(0).getValue())};
+            }))};
+    return {std::make_shared<DomainStorage>(DomainStorage(
+        "D", domainFunction, [](const std::any &val) { return std::any_cast<const char *>(val); },
+        [](size_t, const std::any &) { return true; }))};
+}
+
+std::vector<std::shared_ptr<DomainStorage>> emptyConstantDomain() {
+    return {std::make_shared<DomainStorage>(
+        DomainStorage("D", {}, [](const std::any &val) { return std::any_cast<const char *>(val); }))};
+}
+
+// Evaluates the formula with a monitor which knows the domains when it is created (and thus when it is rewritten).
+void expectVerdictsWithKnownDomains(const std::string &formulaString, const std::shared_ptr<Trace> &trace,
+                                    const std::vector<Verdict> &expected,
+                                    const std::vector<std::shared_ptr<DomainStorage>> &domains) {
+    Formula formula = Parser::parse(formulaString);
+    formula.setId("R1");
+    SCOPED_TRACE(formulaString);
+    for (const bool connected : {false, true})
+        for (const bool reordering : {false, true}) {
+            auto monitor{Hydra2({formula}, connected, reordering, false, globally, domains)};
+            const auto result{monitor.evaluate(trace, domains).at("R1")};
+            ASSERT_EQ(result.size(), expected.size());
+            for (size_t idx{0}; idx < expected.size(); ++idx)
+                EXPECT_EQ(result.at(idx).value, expected.at(idx).value) << "step " << idx;
+        }
+}
+
+} // namespace
+
+// E x in D. b was rewritten to b and A x in D. !b to !b even if D is empty at some time steps (E x in D. b is false and
+// A x in D. !b is true then).
+TEST(TestHydra2, unusedVariableOfDynamicDomainNotRemoved) {
+    const auto trace{Utils::createTrace({"a", "b"}, {{"b"}, {"b"}}, {0, 1})};
+    expectVerdictsWithKnownDomains("G(E x in D. b)", trace, {{0, false}, {1, true}}, initiallyEmptyDomain());
+    expectVerdictsWithKnownDomains("G(A x in D. !b)", trace, {{0, true}, {1, false}}, initiallyEmptyDomain());
+}
+
+// The same holds if the domain is not known when the monitor is created.
+TEST(TestHydra2, unusedVariableOfUnknownDomainNotRemoved) {
+    const auto trace{Utils::createTrace({"a", "b"}, {{"b"}, {"b"}}, {0, 1})};
+    hydraTestUtils::expectVerdicts("G(E x in D. b)", trace, {{0, false}, {1, true}}, initiallyEmptyDomain());
+    hydraTestUtils::expectVerdicts("G(A x in D. !b)", trace, {{0, true}, {1, false}}, initiallyEmptyDomain());
+}
+
+// For a constant empty domain, E x in D. φ is false and A x in D. φ is true, and unused variables of non-empty constant
+// domains are still removed.
+TEST(TestHydra2, unusedVariableOfConstantDomain) {
+    const auto trace{Utils::createTrace({"a", "b"}, {{"b"}, {"b"}}, {0, 1})};
+    expectVerdictsWithKnownDomains("G(E x in D. b)", trace, {{0, false}, {1, false}}, emptyConstantDomain());
+    expectVerdictsWithKnownDomains("G(A x in D. !b)", trace, {{0, true}, {1, true}}, emptyConstantDomain());
+    Formula formula = Parser::parse("E x in D. b");
+    HydraRewriteVisitor rwv{atomDomain()};
+    rwv.rewrite(formula);
+    EXPECT_EQ(formula.getExpr()->to_string(), "b");
+    Formula formulaEmpty = Parser::parse("E x in D. b");
+    HydraRewriteVisitor rwvEmpty{emptyConstantDomain()};
+    rwvEmpty.rewrite(formulaEmpty);
+    EXPECT_EQ(formulaEmpty.getExpr()->to_string(), "false");
+}
+
+// Several variables of a quantifier shared a dynamic domain, so updating the domain for the second variable invalidated
+// the iterator of the first one (undefined behavior).
+TEST(TestHydra2, severalVariablesOverDynamicDomain) {
+    // D = {} at time step 0, {a, b} at time step 1, and {a} at time step 2
+    auto domainFunction{
+        std::make_shared<Function<std::vector<std::any>, size_t>>(Function<std::vector<std::any>, size_t>(
+            "dynDomain", {"stepNumber"},
+            [](const size_t step) {
+                return step == 0   ? std::vector<std::any>{}
+                       : step == 1 ? std::vector<std::any>{"a", "b"}
+                                   : std::vector<std::any>{"a"};
+            },
+            [](const std::vector<DomainValue> &args) {
+                return std::tuple<size_t>{std::any_cast<size_t>(args.at(0).getValue())};
+            }))};
+    const std::vector domains{std::make_shared<DomainStorage>(DomainStorage(
+        "D", domainFunction, [](const std::any &val) { return std::any_cast<const char *>(val); },
+        [](size_t, const std::any &) { return true; }))};
+    const auto trace{Utils::createTrace({"a", "b"}, {{"a"}, {"a", "b"}, {"b"}}, {0, 1, 2})};
+    expectVerdictsWithKnownDomains("G(A u, v in D. (u | v))", trace, {{0, true}, {1, true}, {2, false}}, domains);
+    expectVerdictsWithKnownDomains("G(E u, v in D. (u & v))", trace, {{0, false}, {1, true}, {2, false}}, domains);
+}
+
+// A quantifier over an empty dynamic domain and a non-empty constant one iterated over the constant domain with an
+// invalid iterator of the empty one (undefined behavior); there is no combination if one domain is empty.
+TEST(TestHydra2, quantifierOverEmptyDynamicAndConstantDomain) {
+    auto domains{initiallyEmptyDomain()};
+    domains.push_back(std::make_shared<DomainStorage>(
+        DomainStorage("N", {"a", "b"}, [](const std::any &val) { return std::any_cast<const char *>(val); })));
+    // D is empty at time step 0 and {a} afterwards; N is {a, b}
+    const auto trace{Utils::createTrace({"a", "b"}, {{"a", "b"}, {"a", "b"}, {"b"}}, {0, 1, 2})};
+    expectVerdictsWithKnownDomains("G(A u in D, x in N. (x | u))", trace, {{0, true}, {1, true}, {2, false}}, domains);
+    expectVerdictsWithKnownDomains("G(E u in D, x in N. (x | u))", trace, {{0, false}, {1, true}, {2, true}}, domains);
+}
+
+// The combinations of three variables skipped some combinations, e.g., (a, b, a) for D = {a, b}.
+TEST(TestHydra2, quantifierOverThreeVariables) {
+    const auto trace{Utils::createTrace({"a", "b"}, {{"a"}}, {0})};
+    hydraTestUtils::expectVerdicts("G(E u, v, w in D. (u & !v & w))", trace, {{0, true}}, atomDomain());
+    hydraTestUtils::expectVerdicts("G(A u, v, w in D. (u | !v | w))", trace, {{0, false}}, atomDomain());
+}
+
+// A variable shadowed by an inner quantifier of the same name (A x in D0. E x in D1. φ) resolved to the outer value if
+// the outer variable was not removed as unused (unknown or dynamic D0).
+TEST(TestHydra2, shadowedVariable) {
+    auto domainFunction{
+        std::make_shared<Function<std::vector<std::any>, size_t>>(Function<std::vector<std::any>, size_t>(
+            "dynDomain", {"stepNumber"}, [](const size_t) { return std::vector<std::any>{std::string("a")}; },
+            [](const std::vector<DomainValue> &args) {
+                return std::tuple<size_t>{std::any_cast<size_t>(args.at(0).getValue())};
+            }))};
+    const std::vector domains{
+        std::make_shared<DomainStorage>(DomainStorage(
+            "D0", domainFunction, [](const std::any &val) { return std::any_cast<std::string>(val); },
+            [](size_t, const std::any &) { return true; })),
+        std::make_shared<DomainStorage>(DomainStorage(
+            "D1", {std::string("c")}, [](const std::any &val) { return std::any_cast<std::string>(val); }))};
+    // p holds for "c" only
+    const auto trace{hydraTestUtils::createTraceWithVariable(
+        2, {std::make_shared<Function<bool, size_t, std::string>>(Function<bool, size_t, std::string>(
+               "p", {"timeStep", "val"}, [](size_t, const std::string &val) { return val == "c"; },
+               hydraTestUtils::sizeTStringArgs))})};
+    // dynamic D0 known at creation, and D0 known only at evaluation
+    expectVerdictsWithKnownDomains("G(A x in D0. E x in D1. p(x))", trace, {{0, true}, {1, true}}, domains);
+    hydraTestUtils::expectVerdicts("G(A x in D0. E x in D1. p(x))", trace, {{0, true}, {1, true}}, domains);
 }
 
 // A direct chain of universal quantifiers is one top-level quantifier over both variables: all violating
