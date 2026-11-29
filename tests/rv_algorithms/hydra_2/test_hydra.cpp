@@ -421,13 +421,9 @@ TEST(TestHydra2, testHierachicalEval) {
     EXPECT_EQ(solution21["R1"].at(3).value, expSolutions.at(0).at(3).value);
 }
 
-TEST(TestHydra2, testInvalidPredicateCost) {
+TEST(TestHydra2, testPredicateCostOutsideRangesDoesNotAbort) {
     Formula formula = Parser::parse("G(P[0, 1](c))", "R1");
-#ifdef NDEBUG
-    GTEST_SKIP() << "assertions are disabled";
-#endif
-    EXPECT_DEATH(Hydra2({formula}, false, false, false, globally, {}, {{"test", {1, 2}}}),
-                 "Invalid predicate costs/probabilities");
+    EXPECT_NO_THROW(Hydra2({formula}, false, false, false, globally, {}, {{"test", {1, 2}}}));
 }
 
 namespace {

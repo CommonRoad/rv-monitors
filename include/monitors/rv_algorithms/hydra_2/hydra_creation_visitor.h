@@ -4,6 +4,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <utility>
 #include <vector>
 
 class Hydra2Monitor;
@@ -84,8 +85,11 @@ class HydraCreationVisitor2 {
     /**
      * Constructor for Hydra2 monitor.
      *
-     * @param predicateCosts Cost assigned to predicates consisting of evaluation cost in interval [0, 100],
-     * satisfaction probability in interval [0, 1], and priority >= 0.
+     * @param predicateCosts Cost assigned to predicates consisting of evaluation cost in interval (0, 100],
+     * satisfaction probability in interval (0, 1). Values outside are clamped (cost > 100 to 100, probability into
+     * [1e-3, 1 - 1e-3]); a cost <= 0 counts as unknown. The third entry is the
+     * priority (evaluation-order guard): operands are sorted by priority group first (higher first; predicates without
+     * costs have priority 0, non-predicate operands form their own group), then by rank within a group.
      * @param reordering Boolean indicating whether the formula should be reordered based on the predicate costs.
      * @param shortCircuiting Boolean indicating whether short-circuiting should be used.
      */
@@ -256,8 +260,16 @@ class HydraCreationVisitor2 {
                   // evaluation */
     mutable std::map<std::string, std::array<double, 3>>
         predicateCosts; //**< Cost assigned to predicates consisting of evaluation cost in interval [0, 100],
-                        // satisfaction probability in interval [0, 1], and priority >= 0. */
+                        // satisfaction probability in interval [0, 1]. Third entry is the priority. */
+    static constexpr double kMaxCost{100.0}; //**< Maximum cost. */
+    static constexpr double kEpsilon{1e-3};  //**< Bound of probabilities away from 0 and 1. */
+    double minCost{1.0};                     //**< Smallest given cost (cost of constants), 1 if none is given. */
+    double defaultCost{1.0};                 //**< Cost for operands without given cost (median of given costs or 1). */
+    double defaultProbability{0.5};          //**< Satisfaction probability for operands without given probability. */
     std::vector<std::shared_ptr<DomainStorage>> domains;
+
+    /** Cost and satisfaction probability of the predicate or atomic with the given name (defaults if unknown). */
+    [[nodiscard]] std::pair<double, double> costOf(const std::string &name) const;
 
     /**
      * Resorts the formula based on predicate costs.

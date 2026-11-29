@@ -14,8 +14,12 @@ class ConstantMonitor final : public Hydra2Monitor {
      *
      * @param formula Formula to be monitored.
      * @param monitorId ID of monitor.
+     * @param evalCost Evaluation cost used for reordering, in (0, 100].
+     * @param satisfactionProbability Satisfaction probability used for reordering, in (0, 1).
      */
-    ConstantMonitor(Formula formula, const size_t monitorId) : Hydra2Monitor(std::move(formula), monitorId) {}
+    ConstantMonitor(Formula formula, const size_t monitorId, const double evalCost = 1.0,
+                    const double satisfactionProbability = 0.5)
+        : Hydra2Monitor(std::move(formula), monitorId, evalCost, satisfactionProbability) {}
 
     /**
      * Performs concrete step of constant monitor. It evaluates the trace element of the concrete step. Returns false if

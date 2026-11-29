@@ -12,9 +12,12 @@ class AtomicMonitor final : public Hydra2Monitor {
      *
      * @param formula Formula to be monitored.
      * @param monitorId ID of monitor.
+     * @param evalCost Evaluation cost used for reordering, in (0, 100].
+     * @param satisfactionProbability Satisfaction probability used for reordering, in (0, 1).
      */
-    AtomicMonitor(const Formula &formula, const size_t monitorId)
-        : Hydra2Monitor(formula, monitorId),
+    AtomicMonitor(const Formula &formula, const size_t monitorId, const double evalCost = 1.0,
+                  const double satisfactionProbability = 0.5)
+        : Hydra2Monitor(formula, monitorId, evalCost, satisfactionProbability),
           name(std::dynamic_pointer_cast<Atomic>(this->formula.getExpr())->to_string()) {}
 
     /**
