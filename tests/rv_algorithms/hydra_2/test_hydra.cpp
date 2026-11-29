@@ -602,8 +602,30 @@ TEST(TestHydra2, testLazyEvaluationComputesNoAdditionalVerdicts) {
 }
 
 namespace {
+bool notOne(size_t, size_t x) { return x != 1; }
+bool alwaysFalseUnary(size_t, size_t) { return false; }
 bool alwaysFalseRelation(size_t, size_t, size_t) { return false; }
 } // namespace
+
+// A shared closed quantifier that is stepped at top level (R1) and used as the template of the clones of another
+// quantifier (R2) must not hand its own evaluation monitors to the clones. The domain values 1, 10, 101 would also
+// collide as keys (y=10, x=1 vs. x=101) if the IDs were concatenated without separator.
+TEST(TestHydra2, testSharedClosedQuantifierUnderQuantifier) {
+    const std::shared_ptr<Trace> trace = hydraTestUtils::createTraceWithVariable(
+        4, {std::make_shared<Function<bool, size_t, size_t>>(
+                Function<bool, size_t, size_t>("lo", {"timeStep", "x"}, notOne, hydraTestUtils::twoSizeTArgs)),
+            std::make_shared<Function<bool, size_t, size_t>>(
+                Function<bool, size_t, size_t>("hi", {"timeStep", "x"}, notOne, hydraTestUtils::twoSizeTArgs)),
+            std::make_shared<Function<bool, size_t, size_t>>(Function<bool, size_t, size_t>(
+                "f", {"timeStep", "x"}, alwaysFalseUnary, hydraTestUtils::twoSizeTArgs))});
+    const std::vector<std::shared_ptr<DomainStorage>> domains{std::make_shared<DomainStorage>(DomainStorage(
+        "N", {1ul, 10ul, 101ul}, [](const std::any &val) { return std::to_string(std::any_cast<size_t>(val)); }))};
+    std::vector<Formula> formulas{Parser::parse("A x in N. (lo(x) S hi(x))", "R1"),
+                                  Parser::parse("E y in N. (f(y) | (A x in N. (lo(x) S hi(x))))", "R2")};
+    const std::vector<Verdict> allFalse{{0, false}, {1, false}, {2, false}, {3, false}};
+    // x = 1 violates lo S hi at every step, so both formulas are false at every step
+    hydraTestUtils::executeHydraEval(trace, formulas, {allFalse, allFalse}, domains);
+}
 
 // Short-circuiting is only disabled for the top-level universal quantifier (it records every violating domain value).
 // The nested universal quantifier stops at its first violating value, so it evaluates fewer predicates.

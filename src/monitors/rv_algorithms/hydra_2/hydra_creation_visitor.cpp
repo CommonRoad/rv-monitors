@@ -328,6 +328,10 @@ void HydraCreationVisitor2::reorder(std::vector<std::shared_ptr<Hydra2Monitor>> 
 std::shared_ptr<Hydra2Monitor> HydraCreationVisitor2::visitUniversalQuantifier(UniversalQuantifier &top,
                                                                                const size_t parentId,
                                                                                const bool connectedEval) {
+    if (connectedEval and baseline.find(top.to_string()) != baseline.end()) {
+        baseline.at(top.to_string())->registerParent(parentId);
+        return baseline.at(top.to_string());
+    }
     size_t idx{maxId++};
     auto newMonitor{std::make_shared<UniversalMonitor>(Formula(std::make_shared<UniversalQuantifier>(top)),
                                                        top.getLeft()->accept(*this, idx, connectedEval), idx,
@@ -345,6 +349,10 @@ std::shared_ptr<Hydra2Monitor> HydraCreationVisitor2::visitUniversalQuantifier(U
 std::shared_ptr<Hydra2Monitor> HydraCreationVisitor2::visitExistentialQuantifier(ExistentialQuantifier &top,
                                                                                  const size_t parentId,
                                                                                  const bool connectedEval) {
+    if (connectedEval and baseline.find(top.to_string()) != baseline.end()) {
+        baseline.at(top.to_string())->registerParent(parentId);
+        return baseline.at(top.to_string());
+    }
     size_t idx{maxId++};
     auto newMonitor{std::make_shared<ExistentialMonitor>(Formula(std::make_shared<ExistentialQuantifier>(top)),
                                                          top.getLeft()->accept(*this, idx, connectedEval), idx,
@@ -357,6 +365,10 @@ std::shared_ptr<Hydra2Monitor> HydraCreationVisitor2::visitExistentialQuantifier
 
 std::shared_ptr<Hydra2Monitor> HydraCreationVisitor2::visitQuoteQuantifier(QuoteQuantifier &top, const size_t parentId,
                                                                            const bool connectedEval) {
+    if (connectedEval and baseline.find(top.to_string()) != baseline.end()) {
+        baseline.at(top.to_string())->registerParent(parentId);
+        return baseline.at(top.to_string());
+    }
     size_t idx{maxId++};
     auto newMonitor{std::make_shared<QuoteMonitor>(Formula(std::make_shared<QuoteQuantifier>(top)),
                                                    top.getLeft()->accept(*this, idx, connectedEval), idx,
@@ -371,6 +383,10 @@ std::shared_ptr<Hydra2Monitor> HydraCreationVisitor2::visitQuoteQuantifier(Quote
 std::shared_ptr<Hydra2Monitor> HydraCreationVisitor2::visitCountingQuantifier(CountingQuantifier &top,
                                                                               const size_t parentId,
                                                                               const bool connectedEval) {
+    if (connectedEval and baseline.find(top.to_string()) != baseline.end()) {
+        baseline.at(top.to_string())->registerParent(parentId);
+        return baseline.at(top.to_string());
+    }
     size_t idx{maxId++};
     auto newMonitor{std::make_shared<CountingMonitor>(
         Formula(std::make_shared<CountingQuantifier>(top)), top.getLeft()->accept(*this, idx, connectedEval), idx,
