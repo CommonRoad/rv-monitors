@@ -54,8 +54,9 @@ class RVMonitor {
      *
      * @param formula Temporal logic formula.
      * @param configuration List of configuration parameters for the different monitoring algorithms.
-     * @param predicateCosts Cost assigned to predicates consisting of evaluation cost in interval [0, 100],
-     * satisfaction probability in interval [0, 1], and priority >= 0.
+     * @param predicateCosts Cost assigned to predicates consisting of evaluation cost in interval (0, 100],
+     * satisfaction probability in interval (0, 1). Values outside are clamped (a cost <= 0 counts as unknown); a third
+     * entry is ignored.
      * @param domains List of domains.
      */
     RVMonitor(const Formula &formula, MonitorConfiguration configuration = {},
@@ -80,8 +81,9 @@ class RVMonitor {
      *
      * @param formula Temporal logic formula.
      * @param configuration List of configuration parameters for the different monitoring algorithms.
-     * @param predicateCosts Cost assigned to predicates consisting of evaluation cost in interval [0, 100],
-     * satisfaction probability in interval [0, 1], and priority >= 0.
+     * @param predicateCosts Cost assigned to predicates consisting of evaluation cost in interval (0, 100],
+     * satisfaction probability in interval (0, 1). Values outside are clamped (a cost <= 0 counts as unknown); a third
+     * entry is ignored.
      * @param domains List of domains.
      */
     RVMonitor(const std::vector<Formula> &formula, MonitorConfiguration configuration,

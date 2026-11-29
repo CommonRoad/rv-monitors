@@ -60,8 +60,10 @@ class Hydra2 : public MonitorInterface {
      * @param shortCircuiting Boolean indicating whether short-circuiting should be used.
      * @param formulaEvaluationMode formulaEvaluationMode Indicates how to evaluate the formula.
      * @param domains List of domains.
-     * @param predicateCosts Cost assigned to predicates consisting of evaluation cost in interval [0, 100],
-     * satisfaction probability in interval [0, 1], and priority >= 0.
+     * @param predicateCosts Cost assigned to predicates consisting of evaluation cost in interval (0, 100],
+     * satisfaction probability in interval (0, 1). Values outside are clamped (a cost <= 0 counts as unknown); the
+     * third entry is the priority: operands of higher priority are evaluated first, operands of the same priority by
+     * rank.
      */
     explicit Hydra2(const std::vector<Formula> &formulas, bool connectedEval = true, bool reordering = true,
                     bool shortCircuiting = true,

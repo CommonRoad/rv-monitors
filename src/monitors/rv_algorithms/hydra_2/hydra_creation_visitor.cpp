@@ -28,6 +28,9 @@
 #include "monitors/rv_algorithms/hydra_2/hydra_monitors/until_monitor.h"
 #include "spdlog/spdlog.h"
 
+#include <algorithm>
+#include <cmath>
+#include <limits>
 #include <numeric>
 #include <utility>
 
@@ -45,7 +48,8 @@ std::shared_ptr<Hydra2Monitor> HydraCreationVisitor2::visitAtomic(Atomic &top, c
         return baseline.at(top.to_string());
     }
     size_t idx{maxId++};
-    auto newMonitor{std::make_shared<AtomicMonitor>(Formula(std::make_shared<Atomic>(top)), idx)};
+    const auto [cost, prob]{costOf(top.to_string())};
+    auto newMonitor{std::make_shared<AtomicMonitor>(Formula(std::make_shared<Atomic>(top)), idx, cost, prob)};
     baseline.insert(std::make_pair<std::string, std::shared_ptr<Hydra2Monitor>>(top.to_string(), newMonitor));
     newMonitor->registerParent(parentId);
     return newMonitor;
@@ -58,7 +62,10 @@ std::shared_ptr<Hydra2Monitor> HydraCreationVisitor2::visitConstant(Constant &to
         return baseline.at(top.to_string());
     }
     size_t idx{maxId++};
-    auto newMonitor{std::make_shared<ConstantMonitor>(Formula(std::make_shared<Constant>(top)), idx)};
+    // true and false occur in every rewritten F/G/O/H (true U phi, ...): use their real probabilities (clamped into
+    // (0, 1)) and the smallest known cost, so that they do not skew the ranks of the temporal operators
+    const double prob{top.getValue() ? 1.0 - kEpsilon : kEpsilon};
+    auto newMonitor{std::make_shared<ConstantMonitor>(Formula(std::make_shared<Constant>(top)), idx, minCost, prob)};
     baseline.insert(std::make_pair<std::string, std::shared_ptr<Hydra2Monitor>>(top.to_string(), newMonitor));
     newMonitor->registerParent(parentId);
     return newMonitor;
@@ -71,14 +78,7 @@ std::shared_ptr<Hydra2Monitor> HydraCreationVisitor2::visitPredicate(Predicate &
         return baseline.at(top.to_string());
     }
     size_t idx{maxId++};
-    double cost{0.0};
-    double prob{1.0};
-    for (const auto &pred : predicateCosts)
-        if (std::get<0>(pred) == top.getName()) {
-            cost = pred.second[0];
-            prob = pred.second[1];
-            break;
-        }
+    const auto [cost, prob]{costOf(top.getName())};
     auto newMonitor{std::make_shared<PredicateMonitor>(Formula(std::make_shared<Predicate>(top)), idx, cost, prob)};
     baseline.insert(std::make_pair<std::string, std::shared_ptr<Hydra2Monitor>>(top.to_string(), newMonitor));
     newMonitor->registerParent(parentId);
@@ -202,127 +202,74 @@ HydraCreationVisitor2::HydraCreationVisitor2(std::map<std::string, std::array<do
                                              const std::vector<std::shared_ptr<DomainStorage>> &domains)
     : reordering(reordering), shortCircuiting(shortCircuiting), predicateCosts(std::move(predicateCosts)),
       domains(domains) {
+    // Defaults for operands without given costs (unknown predicates, constants, atomics) inside the ranges
+    // lambda in (0, 100], beta in (0, 1): the median of the given costs (so that unknown operands rank in the middle
+    // of the known ones), or 1 if no positive cost is given; beta = 0.5 is the uninformed prior.
+    std::vector<double> costs;
     for (const auto &[fst, snd] : this->predicateCosts)
-        assert(snd[0] >= 0 and snd[0] <= 100 and snd[1] >= 0 and snd[1] <= 1 &&
-               "Invalid predicate costs/probabilities Hydra2 Creation Visitor.");
+        if (snd[0] > 0.0)
+            costs.push_back(std::min(snd[0], kMaxCost));
+    if (!costs.empty()) {
+        std::sort(costs.begin(), costs.end());
+        minCost = costs.front();
+        const size_t n{costs.size()};
+        defaultCost = n % 2 == 1 ? costs[n / 2] : 0.5 * (costs[n / 2 - 1] + costs[n / 2]);
+    }
+}
+
+std::pair<double, double> HydraCreationVisitor2::costOf(const std::string &name) const {
+    const auto it{predicateCosts.find(name)};
+    if (it == predicateCosts.end())
+        return {defaultCost, defaultProbability};
+    // costs outside the ranges lambda in (0, 100], beta in (0, 1) are treated as unknown (lambda <= 0) or clamped
+    const double cost{it->second[0] > 0.0 ? std::min(it->second[0], kMaxCost) : defaultCost};
+    return {cost, std::clamp(it->second[1], kEpsilon, 1.0 - kEpsilon)};
 }
 
 void HydraCreationVisitor2::reorder(std::vector<std::shared_ptr<Hydra2Monitor>> &monitors,
                                     const bool increasing) const {
-    std::vector<std::vector<double>> costCombined;
-    std::vector<std::vector<std::shared_ptr<Hydra2Monitor>>> orderCombined;
-
-    // iterate first over all monitors and collect available priorities
-    std::set<double> priorities{};
+    // Operands are sorted by priority group first (higher priority first; used as evaluation-order guards), then by
+    // rank within a group:
+    //  - and-operator: stop on first FALSE -> optimal rank lambda / (1 - beta)
+    //  - or-operator: stop on first TRUE -> optimal rank lambda / beta
+    // Priority groups: the third entry of the predicate costs is the priority of a predicate; predicates without
+    // given costs have priority 0 (lowest). Non-predicate operands form their own group: they are merged into the
+    // group of priority 1 if that group exists, and otherwise sit between priority 1 and 0.
+    const auto priorityOf = [this](const std::shared_ptr<Hydra2Monitor> &mon) -> double {
+        if (!dynamic_cast<PredicateMonitor *>(mon.get()))
+            return std::numeric_limits<double>::quiet_NaN(); // resolved below
+        const std::string str{mon->to_string().substr(0, mon->to_string().find('('))};
+        const auto it{predicateCosts.find(str)};
+        return it == predicateCosts.end() ? 0.0 : it->second.at(2);
+    };
+    double maxPriority{0.0};
+    std::vector<double> priorities;
+    priorities.reserve(monitors.size());
     for (const auto &mon : monitors) {
-        std::string str{mon->to_string()};
-        str = mon->to_string().substr(0, str.find('('));
-        if (dynamic_cast<PredicateMonitor *>(mon.get())) {
-            if (predicateCosts.find(str) != predicateCosts.end())
-                priorities.insert(predicateCosts.at(str).at(2));
-            else
-                priorities.insert(0);
-        } else
-            priorities.insert(0);
+        priorities.push_back(priorityOf(mon));
+        if (!std::isnan(priorities.back()))
+            maxPriority = std::max(maxPriority, priorities.back());
     }
-    priorities.insert({0}); // no predicate costs specified; we need at least 0 priority
-    // prio == 0 represents lowes priority
-    // fill missing priorities
-    const double min{(*priorities.begin())};
-    const double max{*priorities.rbegin()};
-    for (double i{min}; i < max; ++i) {
-        if (priorities.find(i) == priorities.end())
-            priorities.insert(i);
+    const double otherPriority{maxPriority >= 1.0 ? 1.0 : 0.5};
+
+    constexpr double eps{1e-9};
+    struct Entry {
+        double priority;
+        double rank;
+        std::shared_ptr<Hydra2Monitor> mon;
+    };
+    std::vector<Entry> entries;
+    entries.reserve(monitors.size());
+    for (size_t i{0}; i < monitors.size(); ++i) {
+        const double beta{monitors[i]->getSatisfactionProbability()};
+        entries.push_back({std::isnan(priorities[i]) ? otherPriority : priorities[i],
+                           monitors[i]->getEvalCost() / std::max(increasing ? 1.0 - beta : beta, eps), monitors[i]});
     }
-
-    // for each priority group, compute costs for corresponding monitors
-    std::set<std::string> visitedMonitors;
-    for (auto it = priorities.rbegin(); it != priorities.rend(); ++it) {
-        const auto &prio = *it;
-        std::vector<double> curCosts;
-        std::vector<std::shared_ptr<Hydra2Monitor>> curOrder;
-        for (const auto &mon : monitors) {
-            if (!dynamic_cast<PredicateMonitor *>(mon.get()) or
-                visitedMonitors.find(mon->to_string()) != visitedMonitors.end())
-                continue;
-            constexpr double eps{1e-9};
-            double costTmp;
-            if (increasing) // and-operator: stop on first FALSE -> optimal rank c / (1 - p)
-                costTmp = mon->getEvalCost() / std::max(1.0 - mon->getSatisfactionProbability(), eps);
-            else // or-operator: stop on first TRUE -> optimal rank c / p
-                costTmp = mon->getEvalCost() / std::max(mon->getSatisfactionProbability(), eps);
-
-            // add predicate monitor to correct priority group
-            std::string str{mon->to_string()};
-            str = mon->to_string().substr(0, str.find('('));
-
-            if (predicateCosts.find(str) != predicateCosts.end() and predicateCosts.at(str).at(2) == prio) {
-                curCosts.push_back(costTmp);
-                curOrder.push_back(mon);
-                visitedMonitors.insert(str);
-            } else if (prio == 0 and predicateCosts.find(str) ==
-                                         predicateCosts.end()) { // no priority specified or priority does not match
-                curOrder.push_back(mon);
-                curCosts.push_back(costTmp);
-                visitedMonitors.insert(str);
-            }
-        }
-        costCombined.push_back(curCosts);
-        orderCombined.push_back(curOrder);
-    }
-
-    // take care of monitors that are no predicates
-    std::vector<double> curCosts;
-    bool otherMonitors{false};
-    std::vector<std::shared_ptr<Hydra2Monitor>> curOrder;
-    for (const auto &mon : monitors) {
-        if (dynamic_cast<PredicateMonitor *>(mon.get()))
-            continue;
-        constexpr double eps{1e-9};
-        double costTmp;
-        if (increasing) // and-operator: stop on first FALSE -> optimal rank c / (1 - p)
-            costTmp = mon->getEvalCost() / std::max(1.0 - mon->getSatisfactionProbability(), eps);
-        else // or-operator: stop on first TRUE -> optimal rank c / p
-            costTmp = mon->getEvalCost() / std::max(mon->getSatisfactionProbability(), eps);
-
-        curOrder.push_back(mon);
-        curCosts.push_back(costTmp);
-        otherMonitors = true;
-    }
-    if (otherMonitors) {
-        if (priorities.count(1) > 0) {
-            costCombined.at(costCombined.size() - 2)
-                .insert(costCombined.at(costCombined.size() - 2).end(), curCosts.begin(), curCosts.end());
-            orderCombined.at(costCombined.size() - 2)
-                .insert(orderCombined.at(costCombined.size() - 2).end(), curOrder.begin(), curOrder.end());
-        } else {
-            costCombined.insert(std::prev(costCombined.end()), curCosts);
-            orderCombined.insert(std::prev(orderCombined.end()), curOrder);
-        }
-    }
-
-    // assert to check that orderedCombined contains correct number of monitors
-    assert(std::accumulate(orderCombined.begin(), orderCombined.end(), 0,
-                           [](const size_t sum, const std::vector<std::shared_ptr<Hydra2Monitor>> &vec) {
-                               return sum + vec.size();
-                           }) == monitors.size() and
-           "Reordering of monitors failed: number of monitors does not match the original vector size.");
-
-    size_t costCounter{0};
-    size_t monitorCounter{0};
-    for (const auto &tmpSubMonitors : orderCombined) {
-        auto cost{costCombined.at(costCounter)};
-        std::vector<size_t> tmp(tmpSubMonitors.size());
-        std::iota(tmp.begin(), tmp.end(), 0);
-        sort(tmp.begin(), tmp.end(), [&](const size_t idx1, const size_t idx2) { return cost[idx1] < cost[idx2]; });
-        for (size_t idx{0}; idx < tmpSubMonitors.size(); ++idx) {
-            monitors[monitorCounter] = tmpSubMonitors.at(tmp.at(idx));
-            ++monitorCounter;
-        }
-        ++costCounter;
-    }
-    assert(monitorCounter == monitors.size() and
-           "Reordering of monitors failed: number of added monitors does not match the original vector size.");
+    std::stable_sort(entries.begin(), entries.end(), [](const Entry &a, const Entry &b) {
+        return a.priority != b.priority ? a.priority > b.priority : a.rank < b.rank;
+    });
+    for (size_t i{0}; i < entries.size(); ++i)
+        monitors[i] = entries[i].mon;
 }
 
 std::shared_ptr<Hydra2Monitor> HydraCreationVisitor2::visitUniversalQuantifier(UniversalQuantifier &top,
