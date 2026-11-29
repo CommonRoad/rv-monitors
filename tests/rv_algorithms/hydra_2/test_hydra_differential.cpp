@@ -270,9 +270,6 @@ class Generator {
     struct Scope {
         std::vector<std::string> numVars;
         std::vector<std::string> atomVars;
-        // Quantifiers over the dynamic domain are not nested: all quantifiers over a domain share its storage, so a
-        // nested one would update the values while the outer one iterates over them.
-        bool inDynamicDomain{false};
     };
 
     std::mt19937_64 rng;
@@ -453,15 +450,11 @@ class Generator {
         // Time-dependent domains: only for the existential and universal quantifier since the others are undefined for
         // an empty domain (quote) or not interesting. The variables are not always used in the body, so that rewrite
         // rules for unused variables are checked as well.
-        const bool useDynamic{!n->numDomain and !scope.inDynamicDomain and
-                              (n->op == Op::Exists or n->op == Op::Forall) and chance(0.5)};
+        const bool useDynamic{!n->numDomain and (n->op == Op::Exists or n->op == Op::Forall) and chance(0.5)};
         n->dynDomain = useDynamic;
         for (const auto &v : n->vars)
             boundVars.push_back(v);
-        scope.inDynamicDomain = scope.inDynamicDomain or useDynamic;
         NodePtr body{gen(depth - 1, scope)};
-        if (useDynamic)
-            scope.inDynamicDomain = false;
         // Make sure that every quantified variable is used in the body; the counting and quote quantifiers
         // depend on the number of variable combinations.
         for (const auto &v : n->vars) {
