@@ -56,7 +56,7 @@ TEST(TestHydraCreation, testAndReorderPriorityEnforcement) {
     formula.setId("R1");
     const std::map<std::string, std::array<double, 3>> predicateCosts{
         {"a", {20.0, 0.80, 2}}, {"b", {100.0, 0.20, 1}}, {"c", {100.0, 0.80, 4}}, {"d", {20.0, 0.20, 3}}};
-    const std::string expectedFormula{"(c(test) & d(test) & a(test) & b(test))"};
+    const std::string expectedFormula{"(c(test) & d(test) & a(test) & b(test))"}; // priority groups first, then rank
     executeTest(formula, expectedFormula, predicateCosts);
 }
 
@@ -229,7 +229,7 @@ TEST(TestHydraCreation, testOrReorderPriorityEnforcement) {
     formula.setId("R1");
     std::map<std::string, std::array<double, 3>> predicateCosts{
         {"a", {20.0, 0.80, 2}}, {"b", {100.0, 0.20, 4}}, {"c", {100.0, 0.80, 3}}, {"d", {20.0, 0.20, 1}}};
-    std::string expectedFormula{"(b(test) | c(test) | a(test) | d(test))"};
+    std::string expectedFormula{"(b(test) | c(test) | a(test) | d(test))"}; // priority groups first, then rank
     executeTest(formula, expectedFormula, predicateCosts);
 }
 
@@ -357,6 +357,7 @@ TEST(TestHydraCreation, testAndOrDuplicatedPredicates) {
     formula.setId("R1");
     std::map<std::string, std::array<double, 3>> predicateCosts{
         {"a", {20.0, 0.80}}, {"b", {100.0, 0.20}}, {"c", {100.0, 0.80}}, {"d", {20.0, 0.20}}};
+    // the disjunction is a non-predicate operand: it forms its own group, which precedes the predicate group
     std::string expectedFormula{"((a(test) | c(test) | b(test)) & a(test))"};
     executeTest(formula, expectedFormula, predicateCosts);
 }
@@ -367,6 +368,39 @@ TEST(TestHydraCreation, testAndOrDuplicatedPredicatesWithPriority) {
     std::map<std::string, std::array<double, 3>> predicateCosts{
         {"a", {20.0, 0.80, 1}}, {"b", {100.0, 0.20}}, {"c", {100.0, 0.80}}, {"d", {20.0, 0.20}}};
     std::string expectedFormula{"(a(test) & (a(test) | c(test) | b(test)))"};
+    executeTest(formula, expectedFormula, predicateCosts);
+}
+
+TEST(TestHydraCreation, testAndReorderMixedWithNonPredicates) {
+    // non-predicate children form their own group, which is evaluated before the group of priority 0 (predicates
+    // without priority); within a group the rank decides: X(b) = 50 / 0.5 = 100, P(d) = 2 / 0.5 = 4,
+    // a = 1 / 0.9 = 1.11, c = 100 / 0.5 = 200
+    Formula formula = Parser::parse("c(test) & X(b(test)) & a(test) & P(d(test))");
+    formula.setId("R1");
+    const std::map<std::string, std::array<double, 3>> predicateCosts{
+        {"a", {1.0, 0.1}}, {"b", {50.0, 0.5}}, {"c", {100.0, 0.5}}, {"d", {2.0, 0.5}}};
+    const std::string expectedFormula{"(P(d(test)) & X(b(test)) & a(test) & c(test))"};
+    executeTest(formula, expectedFormula, predicateCosts);
+}
+
+TEST(TestHydraCreation, testAndReorderRankWithinGroupAndHigherPriorityFirst) {
+    // a and b are in the same group (priority 1) and are sorted by rank: a = 20 / 0.5 = 40 < b = 10 / 0.1 = 100;
+    // c has priority 2 and the worst rank (100 / 0.9 = 111), but is evaluated first as guard
+    Formula formula = Parser::parse("b(test) & a(test) & c(test)");
+    formula.setId("R1");
+    const std::map<std::string, std::array<double, 3>> predicateCosts{
+        {"a", {20.0, 0.5, 1}}, {"b", {10.0, 0.9, 1}}, {"c", {100.0, 0.1, 2}}};
+    const std::string expectedFormula{"(c(test) & a(test) & b(test))"};
+    executeTest(formula, expectedFormula, predicateCosts);
+}
+
+TEST(TestHydraCreation, testAndReorderUnknownPredicateDefaults) {
+    // unknown predicate e gets the median cost (60) and beta = 0.5, i.e. rank 120; a has rank 20 / 0.9 = 22,
+    // b has rank 100 / 0.5 = 200
+    Formula formula = Parser::parse("b(test) & e(test) & a(test)");
+    formula.setId("R1");
+    const std::map<std::string, std::array<double, 3>> predicateCosts{{"a", {20.0, 0.1}}, {"b", {100.0, 0.5}}};
+    const std::string expectedFormula{"(a(test) & e(test) & b(test))"};
     executeTest(formula, expectedFormula, predicateCosts);
 }
 
@@ -481,13 +515,10 @@ TEST(TestHydraCreation, testQuantifierNotSharedIfDifferent) {
     EXPECT_EQ(createAndCount("(A x in D0. p(x)) & X(A x in D0. q(x))", true, "A"), 2);
 }
 
-TEST(TestHydraCreation, testInvalidPredicateCost) {
-    Formula formula = Parser::parse("G(P[0, 1](c))", "R1");
-    std::map<std::string, std::array<double, 3>> predicateCosts{{"test", {1, 2}}};
-#ifdef NDEBUG
-    GTEST_SKIP() << "assertions are disabled";
-#endif
-    EXPECT_DEATH(HydraCreationVisitor2(predicateCosts, false);, "Invalid predicate costs/probabilities");
+TEST(TestHydraCreation, testPredicateCostOutsideRangesDoesNotAbort) {
+    // costs and probabilities outside the ranges are clamped instead of rejected
+    const std::map<std::string, std::array<double, 3>> predicateCosts{{"test", {-1, 2}}, {"other", {500, -1}}};
+    EXPECT_NO_THROW(HydraCreationVisitor2(predicateCosts, false));
 }
 
 namespace {
@@ -555,4 +586,25 @@ TEST(TestHydraCreation, testReorderQuantifierWithDynamicDomain) {
         return std::to_string(std::any_cast<size_t>(val));
     })};
     executeTest(formula, "(E y in D1. q(y) & E x in D0. p(x))", predicateCosts, {dynamic, constant});
+}
+
+TEST(TestHydraCreation, testGivenCostsOutsideRangesAreSanitized) {
+    // a cost of 0 counts as unknown (median of the positive given costs {20, 20, 100} = 20 -> rank 20 / 0.5 = 40),
+    // beta = 1 is clamped below 1 (rank 20 / 0.001 = 20000), beta = 0 is clamped above 0 (rank 20 / 1 = 20)
+    Formula formula = Parser::parse("b(test) & a(test) & c(test) & d(test)");
+    formula.setId("R1");
+    const std::map<std::string, std::array<double, 3>> predicateCosts{
+        {"a", {0.0, 0.5}}, {"b", {20.0, 1.0}}, {"c", {100.0, 0.5}}, {"d", {20.0, 0.0}}};
+    const std::string expectedFormula{"(d(test) & a(test) & c(test) & b(test))"};
+    executeTest(formula, expectedFormula, predicateCosts);
+}
+
+TEST(TestHydraCreation, testConstantsDoNotSkewRanks) {
+    // constants (non-predicate group) precede the predicates; within the group false (beta = eps, rank 20 / 0.999)
+    // comes before true (beta = 1 - eps, smallest known cost, rank 20 / 0.001); a, c are sorted by rank (22, 200)
+    Formula formula = Parser::parse("true & a(test) & false & c(test)");
+    formula.setId("R1");
+    const std::map<std::string, std::array<double, 3>> predicateCosts{{"a", {20.0, 0.1}}, {"c", {100.0, 0.5}}};
+    const std::string expectedFormula{"(false & true & a(test) & c(test))"};
+    executeTest(formula, expectedFormula, predicateCosts);
 }
