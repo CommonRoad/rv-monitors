@@ -6,7 +6,7 @@ stages:
   - docs
 
 default:
-  image: $CI_REGISTRY/tum-cps/commonroad-docker/ci-base:2025.2
+  image: $CI_REGISTRY/cps/commonroad/commonroad-docker/ci-base:2026.1
   retry:
     max: 2
     when:
@@ -28,7 +28,7 @@ default:
     - if: &full_wheel_build_condition $CI_COMMIT_TAG || $CI_COMMIT_REF_PROTECTED == "true" || $CI_COMMIT_REF_NAME == $CI_DEFAULT_BRANCH || $CI_COMMIT_REF_NAME =~ /^(master|develop)$/
 
 clang-tidy:
-  image: $CI_REGISTRY/tum-cps/commonroad-docker/ci-base:2025.2
+  image: $CI_REGISTRY/cps/commonroad/commonroad-docker/ci-base:2026.1
   stage: static-test
   script: bash ./ci/clang-tidy.sh
   needs:
@@ -90,7 +90,7 @@ build-clang:
   stage: compile
   cache:
     <<: *cache_dependency_archives
-  image: $CI_REGISTRY/tum-cps/commonroad-docker/ci-clang:2025.2
+  image: $CI_REGISTRY/cps/commonroad/commonroad-docker/ci-clang:2026.1
   parallel:
     matrix:
       - CLANG_VERSION: [15, 16, 17, 18, 19]
@@ -106,7 +106,7 @@ build-gcc:
   stage: compile
   cache:
     <<: *cache_dependency_archives
-  image: $CI_REGISTRY/tum-cps/commonroad-docker/ci-gcc:2025.2
+  image: $CI_REGISTRY/cps/commonroad/commonroad-docker/ci-gcc:2026.1
   parallel:
     matrix:
       - GCC_VERSION: [10, 11, 12, 13, 14]
@@ -122,7 +122,7 @@ build-ubuntu2204:
   stage: compile
   cache:
     <<: *cache_dependency_archives
-  image: $CI_REGISTRY/tum-cps/commonroad-docker/ci-ubuntu2204:2025.2
+  image: $CI_REGISTRY/cps/commonroad/commonroad-docker/ci-ubuntu2204:2026.1
   script:
     - cmake -G "Ninja Multi-Config" -S . -B build
     - cmake --build build --config Release
