@@ -9,6 +9,11 @@
   history of a vehicle) stay in the trace as context for past operators. This also applies to `initial_step`, which now
   evaluates the first event at or after the start time step.
 
+### Changed
+
+- Predicate costs are `[cost, probability]` pairs (`std::array<double, 2>`); the third entry (priority group) is removed.
+  `Hydra2` sorts the operands of conjunctions and disjunctions by rank only.
+
 ### Fixed
 
 - Negation binds to the next unary expression. `!` followed by a predicate with arguments or by a temporal operator

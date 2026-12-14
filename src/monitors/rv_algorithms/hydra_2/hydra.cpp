@@ -139,7 +139,7 @@ void Hydra2::createMonitor(const std::vector<Formula> &formulas, const bool conn
 Hydra2::Hydra2(const std::vector<Formula> &formulas, const bool connectedEval, const bool reordering,
                const bool shortCircuiting, const FormulaEvaluationMode formulaEvaluationMode,
                const std::vector<std::shared_ptr<DomainStorage>> &domains,
-               const std::map<std::string, std::array<double, 3>> &predicateCosts)
+               const std::map<std::string, std::array<double, 2>> &predicateCosts)
     : MonitorInterface(formulas, hydra_2_mtl, false, formulaEvaluationMode, domains), predicateCosts(predicateCosts) {
     // Check if formulas are compatible with the monitor
     for (const auto &formula : this->formulas) {
@@ -157,7 +157,7 @@ Hydra2::Hydra2(const std::vector<Formula> &formulas, const bool connectedEval, c
     createMonitor(formulas, connectedEval, reordering, shortCircuiting);
 }
 
-std::map<std::string, std::array<double, 3>> &Hydra2::getPredicateCost() const { return predicateCosts; }
+std::map<std::string, std::array<double, 2>> &Hydra2::getPredicateCost() const { return predicateCosts; }
 
 void Hydra2::evalCompleteTrace(std::map<std::string, std::vector<Verdict>> &result,
                                const std::vector<std::string> &formulaIDs) const {

@@ -222,7 +222,7 @@ TEST(TestSinceMonitor, testLazyEvaluationComplexPredicateInfinteInterval) {
 
     std::vector<std::shared_ptr<DomainStorage>> domains{std::make_shared<DomainStorage>(dom1)};
     auto monitor{Hydra2(formulas, true, true, true, globally, domains,
-                        {{"a", {0, 1, 0}}, {"raise_if_step_less_than_two", {100, 0, 1000}}})};
+                        {{"a", {0, 1}}, {"raise_if_step_less_than_two", {100, 0}}})};
     hydraTestUtils::evalHydra(formulas, expSolutions, monitor, trace, "ttt", {});
 }
 
@@ -254,7 +254,7 @@ TEST(TestSinceMonitor, testLazyEvaluationComplexPredicateFiniteInterval) {
 
     std::vector<std::shared_ptr<DomainStorage>> domains{std::make_shared<DomainStorage>(dom1)};
     auto monitor{Hydra2(formulas, true, true, true, FormulaEvaluationMode::globally, domains,
-                        {{"a", {0, 1, 0}}, {"raise_if_step_less_than_two", {100, 0, 1000}}})};
+                        {{"a", {0, 1}}, {"raise_if_step_less_than_two", {100, 0}}})};
     hydraTestUtils::evalHydra(formulas, expSolutions, monitor, trace, "ttt", {});
 }
 

@@ -50,11 +50,11 @@ void init_monitors(nb::module_ &m) {
 
     nb::class_<Hydra2, MonitorInterface>(m, "Hydra2")
         .def(nb::init<std::vector<Formula>, bool, bool, bool, FormulaEvaluationMode,
-                      std::vector<std::shared_ptr<DomainStorage>>, std::map<std::string, std::array<double, 3>>>(),
+                      std::vector<std::shared_ptr<DomainStorage>>, std::map<std::string, std::array<double, 2>>>(),
              nb::arg("formulas"), nb::arg("connectedEval") = true, nb::arg("reordering") = true,
              nb::arg("shortCircuiting") = true, nb::arg("evaluationMode") = globally,
              nb::arg("domains") = std::vector<std::shared_ptr<DomainStorage>>{},
-             nb::arg("predicateCosts") = std::map<std::string, std::array<double, 3>>{})
+             nb::arg("predicateCosts") = std::map<std::string, std::array<double, 2>>{})
         .def("to_tree", &Hydra2::to_tree)
         .def("get_num_stored_verdicts", &Hydra2::getNumStoredVerdicts)
         .def("get_num_evaluations", &Hydra2::getNumEvaluations);
