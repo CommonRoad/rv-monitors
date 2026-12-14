@@ -197,7 +197,7 @@ std::shared_ptr<Hydra2Monitor> HydraCreationVisitor2::visitNot(Not &top, const s
     return newMonitor;
 }
 
-HydraCreationVisitor2::HydraCreationVisitor2(std::map<std::string, std::array<double, 3>> predicateCosts,
+HydraCreationVisitor2::HydraCreationVisitor2(std::map<std::string, std::array<double, 2>> predicateCosts,
                                              const bool reordering, const bool shortCircuiting,
                                              const std::vector<std::shared_ptr<DomainStorage>> &domains)
     : reordering(reordering), shortCircuiting(shortCircuiting), predicateCosts(std::move(predicateCosts)),
@@ -228,48 +228,18 @@ std::pair<double, double> HydraCreationVisitor2::costOf(const std::string &name)
 
 void HydraCreationVisitor2::reorder(std::vector<std::shared_ptr<Hydra2Monitor>> &monitors,
                                     const bool increasing) const {
-    // Operands are sorted by priority group first (higher priority first; used as evaluation-order guards), then by
-    // rank within a group:
+    // All operands (predicates and non-predicates alike) are sorted by their rank only, without groups:
     //  - and-operator: stop on first FALSE -> optimal rank lambda / (1 - beta)
     //  - or-operator: stop on first TRUE -> optimal rank lambda / beta
-    // Priority groups: the third entry of the predicate costs is the priority of a predicate; predicates without
-    // given costs have priority 0 (lowest). Non-predicate operands form their own group: they are merged into the
-    // group of priority 1 if that group exists, and otherwise sit between priority 1 and 0.
-    const auto priorityOf = [this](const std::shared_ptr<Hydra2Monitor> &mon) -> double {
-        if (!dynamic_cast<PredicateMonitor *>(mon.get()))
-            return std::numeric_limits<double>::quiet_NaN(); // resolved below
-        const std::string str{mon->to_string().substr(0, mon->to_string().find('('))};
-        const auto it{predicateCosts.find(str)};
-        return it == predicateCosts.end() ? 0.0 : it->second.at(2);
-    };
-    double maxPriority{0.0};
-    std::vector<double> priorities;
-    priorities.reserve(monitors.size());
-    for (const auto &mon : monitors) {
-        priorities.push_back(priorityOf(mon));
-        if (!std::isnan(priorities.back()))
-            maxPriority = std::max(maxPriority, priorities.back());
-    }
-    const double otherPriority{maxPriority >= 1.0 ? 1.0 : 0.5};
-
     constexpr double eps{1e-9};
-    struct Entry {
-        double priority;
-        double rank;
-        std::shared_ptr<Hydra2Monitor> mon;
+    const auto rank = [increasing, eps](const std::shared_ptr<Hydra2Monitor> &mon) {
+        const double beta{mon->getSatisfactionProbability()};
+        return mon->getEvalCost() / std::max(increasing ? 1.0 - beta : beta, eps);
     };
-    std::vector<Entry> entries;
-    entries.reserve(monitors.size());
-    for (size_t i{0}; i < monitors.size(); ++i) {
-        const double beta{monitors[i]->getSatisfactionProbability()};
-        entries.push_back({std::isnan(priorities[i]) ? otherPriority : priorities[i],
-                           monitors[i]->getEvalCost() / std::max(increasing ? 1.0 - beta : beta, eps), monitors[i]});
-    }
-    std::stable_sort(entries.begin(), entries.end(), [](const Entry &a, const Entry &b) {
-        return a.priority != b.priority ? a.priority > b.priority : a.rank < b.rank;
-    });
-    for (size_t i{0}; i < entries.size(); ++i)
-        monitors[i] = entries[i].mon;
+    std::stable_sort(monitors.begin(), monitors.end(),
+                     [&rank](const std::shared_ptr<Hydra2Monitor> &a, const std::shared_ptr<Hydra2Monitor> &b) {
+                         return rank(a) < rank(b);
+                     });
 }
 
 std::shared_ptr<Hydra2Monitor> HydraCreationVisitor2::visitUniversalQuantifier(UniversalQuantifier &top,

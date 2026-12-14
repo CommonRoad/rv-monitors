@@ -782,7 +782,7 @@ std::string modeName(const Mode mode) {
     return "";
 }
 
-using PredicateCosts = std::map<std::string, std::array<double, 3>>;
+using PredicateCosts = std::map<std::string, std::array<double, 2>>;
 
 struct Case {
     std::vector<NodePtr> formulas;
@@ -1177,11 +1177,10 @@ Case randomCase(Generator &g, const size_t maxFormulas, const bool equidistant) 
             c.formulas.push_back(g.formula(g.uniform(1, kMaxDepth)));
     for (size_t tIdx{0}; tIdx < kTracesPerCase; ++tIdx)
         c.traces.push_back(randomTrace(g, kMaxTraceLength, equidistant));
-    static const std::vector<double> priorities{0.0, 0.0, 1.0};
     for (const auto &pred : kPredicates)
         if (g.chance(0.8))
-            c.costs[pred.name] = {static_cast<double>(g.uniform(1, 100)), static_cast<double>(g.uniform(5, 95)) / 100.0,
-                                  g.pick(priorities)};
+            c.costs[pred.name] = {static_cast<double>(g.uniform(1, 100)),
+                                  static_cast<double>(g.uniform(5, 95)) / 100.0};
     return c;
 }
 

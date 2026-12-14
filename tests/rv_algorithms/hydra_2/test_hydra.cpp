@@ -750,7 +750,7 @@ TEST(TestHydra2, satisfactionProbabilityIsClamped) {
                                            hydraTestUtils::equal_to_time_step, hydraTestUtils::twoSizeTArgs))},
         ConstantCollection({ConstantValue{
             "one", 1ul, [](const std::any &val) { return std::to_string(std::any_cast<size_t>(val)); }}}));
-    const std::map<std::string, std::array<double, 3>> costs{{"equal_to_time_step", {1.0, 0.32, 0.0}}};
+    const std::map<std::string, std::array<double, 2>> costs{{"equal_to_time_step", {1.0, 0.32}}};
     std::vector<Formula> formulas{Parser::parse("G(F(equal_to_time_step('one')))"),
                                   Parser::parse("G(O(equal_to_time_step('one')))")};
     formulas[0].setId("R1");

@@ -61,15 +61,14 @@ class Hydra2 : public MonitorInterface {
      * @param formulaEvaluationMode formulaEvaluationMode Indicates how to evaluate the formula.
      * @param domains List of domains.
      * @param predicateCosts Cost assigned to predicates consisting of evaluation cost in interval (0, 100],
-     * satisfaction probability in interval (0, 1). Values outside are clamped (a cost <= 0 counts as unknown); the
-     * third entry is the priority: operands of higher priority are evaluated first, operands of the same priority by
-     * rank.
+     * satisfaction probability in interval (0, 1). Values outside are clamped (a cost <= 0 counts as unknown); operands
+     * are sorted by rank only.
      */
     explicit Hydra2(const std::vector<Formula> &formulas, bool connectedEval = true, bool reordering = true,
                     bool shortCircuiting = true,
                     FormulaEvaluationMode formulaEvaluationMode = FormulaEvaluationMode::globally,
                     const std::vector<std::shared_ptr<DomainStorage>> &domains = {},
-                    const std::map<std::string, std::array<double, 3>> &predicateCosts = {});
+                    const std::map<std::string, std::array<double, 2>> &predicateCosts = {});
 
     /**
      * Evaluation function for monitor algorithms.
@@ -96,7 +95,7 @@ class Hydra2 : public MonitorInterface {
      *
      * @return Registered predicate costs.
      */
-    std::map<std::string, std::array<double, 3>> &getPredicateCost() const;
+    std::map<std::string, std::array<double, 2>> &getPredicateCost() const;
 
     /**
      * Function to extract combination of violating domain values.
@@ -133,7 +132,7 @@ class Hydra2 : public MonitorInterface {
     std::vector<std::shared_ptr<Hydra2Monitor>>
         monitors; //**< List of monitors corresponding to the formulas which should be evaluated. */
     std::vector<std::string> formulaIds; //**< IDs of the formulas, in the order of the monitors. */
-    mutable std::map<std::string, std::array<double, 3>> predicateCosts; //**< Predicate costs. */
+    mutable std::map<std::string, std::array<double, 2>> predicateCosts; //**< Predicate costs. */
     size_t traceLength{0};                                               //**< Current trace length. */
     std::vector<size_t> timeStamps; //**< Time stamps of the current trace (used to prune stored verdicts). */
 
