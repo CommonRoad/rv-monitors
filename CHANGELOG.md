@@ -13,6 +13,8 @@
 
 - Predicate costs are `[cost, probability]` pairs (`std::array<double, 2>`); the third entry (priority group) is removed.
   `Hydra2` sorts the operands of conjunctions and disjunctions by rank only.
+- Given satisfaction probabilities are clamped into [1e-4, 1 - 1e-4] instead of [1e-3, 1 - 1e-3], so that the
+  probabilities 0.01 % and 99.99 % of the paper's reordering example are used as given.
 
 ### Fixed
 
