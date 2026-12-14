@@ -562,7 +562,7 @@ TEST(TestHydraCreation, testReorderQuantifierWithDynamicDomain) {
 
 TEST(TestHydraCreation, testGivenCostsOutsideRangesAreSanitized) {
     // a cost of 0 counts as unknown (median of the positive given costs {20, 20, 100} = 20 -> rank 20 / 0.5 = 40),
-    // beta = 1 is clamped below 1 (rank 20 / 0.001 = 20000), beta = 0 is clamped above 0 (rank 20 / 1 = 20)
+    // beta = 1 is clamped below 1 (rank 20 / 0.0001 = 200000), beta = 0 is clamped above 0 (rank 20 / 1 = 20)
     Formula formula = Parser::parse("b(test) & a(test) & c(test) & d(test)");
     formula.setId("R1");
     const std::map<std::string, std::array<double, 2>> predicateCosts{
@@ -572,8 +572,8 @@ TEST(TestHydraCreation, testGivenCostsOutsideRangesAreSanitized) {
 }
 
 TEST(TestHydraCreation, testConstantsDoNotSkewRanks) {
-    // all operands are sorted by rank: false (beta = eps, rank 20 / 0.999 = 20), a (22), c (200), and true
-    // (beta = 1 - eps, smallest known cost, rank 20 / 0.001) last
+    // all operands are sorted by rank: false (beta = eps, rank 20 / 0.9999 = 20), a (22), c (200), and true
+    // (beta = 1 - eps, smallest known cost, rank 20 / 0.0001) last
     Formula formula = Parser::parse("true & a(test) & false & c(test)");
     formula.setId("R1");
     const std::map<std::string, std::array<double, 2>> predicateCosts{{"a", {20.0, 0.1}}, {"c", {100.0, 0.5}}};

@@ -87,7 +87,7 @@ class HydraCreationVisitor2 {
      *
      * @param predicateCosts Cost assigned to predicates consisting of evaluation cost in interval (0, 100],
      * satisfaction probability in interval (0, 1). Values outside are clamped (cost > 100 to 100, probability into
-     * [1e-3, 1 - 1e-3]); a cost <= 0 counts as unknown. All operands are sorted by rank
+     * [1e-4, 1 - 1e-4]); a cost <= 0 counts as unknown. All operands are sorted by rank
      * only (lambda / (1 - beta) for conjunctions, lambda / beta for disjunctions).
      * @param reordering Boolean indicating whether the formula should be reordered based on the predicate costs.
      * @param shortCircuiting Boolean indicating whether short-circuiting should be used.
@@ -261,7 +261,7 @@ class HydraCreationVisitor2 {
         predicateCosts; //**< Cost assigned to predicates consisting of evaluation cost in interval [0, 100],
                         // satisfaction probability in interval [0, 1]. */
     static constexpr double kMaxCost{100.0}; //**< Maximum cost. */
-    static constexpr double kEpsilon{1e-3};  //**< Bound of probabilities away from 0 and 1. */
+    static constexpr double kEpsilon{1e-4};  //**< Bound of probabilities away from 0 and 1. */
     double minCost{1.0};                     //**< Smallest given cost (cost of constants), 1 if none is given. */
     double defaultCost{1.0};                 //**< Cost for operands without given cost (median of given costs or 1). */
     double defaultProbability{0.5};          //**< Satisfaction probability for operands without given probability. */
