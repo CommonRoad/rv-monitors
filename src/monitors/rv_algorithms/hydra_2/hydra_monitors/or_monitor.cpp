@@ -72,9 +72,9 @@ double OrMonitor::computeSatisfactionProbability(const std::vector<std::shared_p
     return 1 - prob;
 }
 
-void OrMonitor::addDomainValues(const std::vector<DomainValue> &vals) {
+void OrMonitor::applyDomainValues(const SharedDomainValues &vals) {
     for (const auto &sub : subMonitors)
-        sub->addDomainValues(vals);
+        sub->deferDomainValues(vals);
 }
 
 void OrMonitor::setStepNumber(const size_t stepNumber, const size_t parentId) {

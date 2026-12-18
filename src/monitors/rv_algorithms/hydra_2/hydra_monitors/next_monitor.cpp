@@ -4,7 +4,7 @@ Verdict NextMonitor::concreteStep(size_t /*parentId*/, const size_t stepNumber) 
     if (stepNumber >= timeStepsTrace.size())
         return {false};
     const size_t timeStamp{timeStepsTrace.at(stepNumber)};
-    if (stepNumber + 1 == timeStepsTrace.size() or !validAt(domainValueArguments, timeStepsTrace.at(stepNumber + 1)) or
+    if (stepNumber + 1 == timeStepsTrace.size() or !validAt(*domainValueArguments, timeStepsTrace.at(stepNumber + 1)) or
         !interval.contains(timeStepsTrace.at(stepNumber + 1) - timeStamp))
         return {timeStamp, false};
     return {timeStamp, subMonitor->step(monitorId, stepNumber + 1).value};
@@ -46,9 +46,9 @@ std::string NextMonitor::to_string() {
     return std::string{"X"} + itv + "(" + subMonitor->to_string() + ")";
 }
 
-void NextMonitor::addDomainValues(const std::vector<DomainValue> &vals) {
+void NextMonitor::applyDomainValues(const SharedDomainValues &vals) {
     domainValueArguments = vals;
-    subMonitor->addDomainValues(vals);
+    subMonitor->deferDomainValues(vals);
 }
 
 void NextMonitor::to_tree(std::map<size_t, std::tuple<std::string, std::vector<size_t>>> &tree) {

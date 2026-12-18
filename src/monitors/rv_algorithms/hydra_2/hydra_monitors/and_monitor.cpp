@@ -72,9 +72,9 @@ double AndMonitor::computeSatisfactionProbability(const std::vector<std::shared_
     return prob;
 }
 
-void AndMonitor::addDomainValues(const std::vector<DomainValue> &vals) {
+void AndMonitor::applyDomainValues(const SharedDomainValues &vals) {
     for (size_t idx{0}; idx < subMonitors.size(); ++idx)
-        subMonitors.at(idx)->addDomainValues(vals);
+        subMonitors.at(idx)->deferDomainValues(vals);
 }
 
 void AndMonitor::setStepNumber(const size_t stepNumber, const size_t parentId) {

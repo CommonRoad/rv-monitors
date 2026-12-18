@@ -50,7 +50,7 @@ class NextMonitor final : public Hydra2Monitor {
      *
      * @param vals Domain values which should be added.
      */
-    void addDomainValues(const std::vector<DomainValue> &vals) override;
+    void applyDomainValues(const SharedDomainValues &vals) override;
 
     /**
      * Clones this monitor.
@@ -78,8 +78,8 @@ class NextMonitor final : public Hydra2Monitor {
     [[nodiscard]] std::vector<std::shared_ptr<Hydra2Monitor>> getChildren() const override { return {subMonitor}; }
 
   private:
-    std::shared_ptr<Hydra2Monitor> subMonitor;     //**< Child monitor. */
-    IntervalTemporalOperator interval;             //**< Interval of operator. */
-    std::vector<DomainValue> domainValueArguments; //**< Domain values. */
-    std::vector<size_t> timeStepsTrace;            //**< Time steps of trace. */
+    std::shared_ptr<Hydra2Monitor> subMonitor; //**< Child monitor. */
+    IntervalTemporalOperator interval;         //**< Interval of operator. */
+    SharedDomainValues domainValueArguments{std::make_shared<const std::vector<DomainValue>>()}; //**< Domain values. */
+    std::vector<size_t> timeStepsTrace; //**< Time steps of trace. */
 };

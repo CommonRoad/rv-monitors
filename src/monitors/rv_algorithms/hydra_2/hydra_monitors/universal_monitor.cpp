@@ -31,7 +31,7 @@ Verdict UniversalMonitor::quantifierStep(const size_t parentId, const size_t ste
                 return subVerdict;
             }
         if (storeVariableResults and !subVerdict.value) {
-            violationsTmp.push_back(currentDomainValues);
+            violationsTmp.push_back(*currentDomainValues);
         }
         verdict = verdict && subVerdict; // all sub-verdicts have to be true so that a true verdict is returned
     }

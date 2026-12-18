@@ -41,7 +41,7 @@ class PredicateMonitor final : public Hydra2Monitor {
      *
      * @param vals Domain values which should be added.
      */
-    void addDomainValues(const std::vector<DomainValue> &vals) override;
+    void applyDomainValues(const SharedDomainValues &vals) override;
 
     /**
      * Resets predicate monitor class members.
@@ -64,10 +64,10 @@ class PredicateMonitor final : public Hydra2Monitor {
     std::string to_string() override;
 
   private:
-    std::string name;                              //**< Name of predicate. */
-    std::vector<std::string> relevantArguments;    //**< All arguments of predicate. */
-    std::vector<ConstantValue> constArguments;     //**< Constant arguments of predicate. */
-    std::vector<DomainValue> domainValueArguments; //**< Domain values. */
-    std::vector<DomainValue> orderedValues;        //**< List of ordered predicate arguments as domain values. */
-    std::string domainName; //**< Extended predicate name considering instantiated domain values. */
+    std::string name;                           //**< Name of predicate. */
+    std::vector<std::string> relevantArguments; //**< All arguments of predicate. */
+    std::vector<ConstantValue> constArguments;  //**< Constant arguments of predicate. */
+    SharedDomainValues domainValueArguments{std::make_shared<const std::vector<DomainValue>>()}; //**< Domain values. */
+    std::vector<DomainValue> orderedValues; //**< List of ordered predicate arguments as domain values. */
+    std::string domainName;                 //**< Extended predicate name considering instantiated domain values. */
 };

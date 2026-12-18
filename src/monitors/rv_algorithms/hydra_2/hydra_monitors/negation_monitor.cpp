@@ -25,7 +25,7 @@ std::shared_ptr<Hydra2Monitor> NegationMonitor::clone(const std::vector<std::str
 
 std::string NegationMonitor::to_string() { return "!(" + subMonitor->to_string() + ")"; }
 
-void NegationMonitor::addDomainValues(const std::vector<DomainValue> &vals) { subMonitor->addDomainValues(vals); }
+void NegationMonitor::applyDomainValues(const SharedDomainValues &vals) { subMonitor->deferDomainValues(vals); }
 
 void NegationMonitor::setStepNumber(const size_t stepNumber, const size_t parentId) {
     Hydra2Monitor::setStepNumber(stepNumber, parentId);

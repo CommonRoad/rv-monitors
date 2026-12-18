@@ -24,4 +24,4 @@ std::shared_ptr<Hydra2Monitor> ConstantMonitor::clone(const std::vector<std::str
 
 std::string ConstantMonitor::to_string() { return formula.getExpr()->getSymbol(); }
 
-void ConstantMonitor::addDomainValues(const std::vector<DomainValue> &vals) {}
+void ConstantMonitor::applyDomainValues(const SharedDomainValues &vals) {}
