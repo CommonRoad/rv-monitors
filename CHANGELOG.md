@@ -8,6 +8,7 @@
   `Hydra2` only evaluates, reports, and terminates early on events from this time step on. Earlier events (e.g., the
   history of a vehicle) stay in the trace as context for past operators. This also applies to `initial_step`, which now
   evaluates the first event at or after the start time step.
+- `Trace::setRecordVerdicts` (Python: `Trace.record_verdicts`) to add the verdicts of subformulas to the trace.
 
 ### Changed
 
@@ -15,6 +16,8 @@
   `Hydra2` sorts the operands of conjunctions and disjunctions by rank only.
 - Given satisfaction probabilities are clamped into [1e-4, 1 - 1e-4] instead of [1e-3, 1 - 1e-3], so that the
   probabilities 0.01 % and 99.99 % of the paper's reordering example are used as given.
+- `Hydra2` no longer adds the verdicts of subformulas to the trace by default, and only builds debug messages if they are
+  logged. Both slowed down the evaluation. Set `Trace.record_verdicts` to get the subformulas in `Trace.to_csv()`.
 
 ### Fixed
 

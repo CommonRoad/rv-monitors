@@ -1084,6 +1084,31 @@ TEST(TestHydra2, nestedQuantifiersOverSameDynamicDomain) {
 
 // A direct chain of universal quantifiers is one top-level quantifier over both variables: all violating
 // combinations are recorded.
+TEST(TestHydra2, recordSubformulaVerdictsInTrace) {
+    const auto formula{Parser::parse("G(a | b)", "R1")};
+    const auto evaluate{[&formula](const bool record) {
+        const auto trace{Utils::createTrace({"a", "b"}, {{"a"}, {"b"}, {}}, std::vector<size_t>{0, 1, 2})};
+        trace->setRecordVerdicts(record);
+        auto monitor{Hydra2({formula})};
+        const auto result{monitor.evaluate(trace)};
+        return std::make_pair(result.at("R1"), trace);
+    }};
+    const auto [verdictsDefault, traceDefault]{evaluate(false)};
+    const auto [verdictsRecorded, traceRecorded]{evaluate(true)};
+
+    EXPECT_FALSE(Trace().getRecordVerdicts());
+    const std::vector<bool> expected{true, true, false};
+    ASSERT_EQ(verdictsDefault.size(), expected.size());
+    ASSERT_EQ(verdictsRecorded.size(), expected.size());
+    for (size_t step{0}; step < expected.size(); ++step) {
+        EXPECT_EQ(verdictsDefault.at(step).value, expected.at(step));
+        EXPECT_EQ(verdictsRecorded.at(step).value, expected.at(step));
+        // only the atomic propositions are in the trace by default, the disjunction is added if recording is enabled
+        EXPECT_EQ(traceDefault->getEvent(step).getEventMap().size(), 2);
+        EXPECT_EQ(traceRecorded->getEvent(step).getEventMap().size(), 3);
+    }
+}
+
 TEST(TestHydra2, testUniversalQuantifierChainRecordsViolations) {
     constexpr size_t traceLength{4};
     const std::shared_ptr<Trace> trace = hydraTestUtils::createTraceWithVariable(

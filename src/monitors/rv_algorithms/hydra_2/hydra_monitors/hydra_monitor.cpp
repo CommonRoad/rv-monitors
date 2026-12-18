@@ -98,8 +98,10 @@ size_t Hydra2Monitor::getMaxTraceIdx() {
 }
 
 Verdict Hydra2Monitor::step(const size_t parentId, size_t stepNumber) {
-    spdlog::debug("Hydra2Monitor::step: " + formula.getExpr()->getSymbol() + " - " + std::to_string(monitorId) + " - " +
-                  subID + " - " + std::to_string(parentId) + " - " + std::to_string(stepNumber));
+    // the message is only built if it is logged since this function is called for each monitor and step
+    if (spdlog::should_log(spdlog::level::debug))
+        spdlog::debug("Hydra2Monitor::step: {} - {} - {} - {} - {}", formula.getExpr()->getSymbol(), monitorId, subID,
+                      parentId, stepNumber);
     auto verdict{Verdict(false)};
     // The verdict at a step only depends on the trace and the domain values of the monitor, so the evaluation is
     // independent of which steps were skipped by short-circuiting and of how many parents request the step. Verdicts
@@ -116,10 +118,10 @@ Verdict Hydra2Monitor::step(const size_t parentId, size_t stepNumber) {
     if (stepNumber + 1 > traceIdx[parentId])
         traceIdx[parentId] = stepNumber + 1;
     // note: verdict time step can be different from step number if time steps are no equidistant
-    if (const auto tracePtr = trace.lock(); verdict.timeStamp.has_value() && !dynamic_cast<PredicateMonitor *>(this) &&
-                                            !dynamic_cast<ConstantMonitor *>(this) &&
-                                            !dynamic_cast<AtomicMonitor *>(this) && tracePtr &&
-                                            tracePtr->getTraceRef().size() > stepNumber) {
+    if (const auto tracePtr = trace.lock();
+        tracePtr && tracePtr->getRecordVerdicts() && verdict.timeStamp.has_value() &&
+        !dynamic_cast<PredicateMonitor *>(this) && !dynamic_cast<ConstantMonitor *>(this) &&
+        !dynamic_cast<AtomicMonitor *>(this) && tracePtr->getTraceRef().size() > stepNumber) {
         tracePtr->getTraceRef()
             .at(stepNumber)
             .getEventMapRef()

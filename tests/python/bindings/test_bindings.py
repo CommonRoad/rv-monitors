@@ -302,3 +302,16 @@ def test_hydra2_statistics():
     mon.evaluate(trace)
     assert mon.get_num_evaluations() == 14
     assert mon.get_num_stored_verdicts() == 8
+
+
+def test_hydra2_record_verdicts():
+    formula = rvm.Parser.parse("G(a | b)", "R1")
+    num_columns = {}
+    for record in (False, True):
+        trace = rvm.create_trace({"a", "b"}, [["a"], ["b"], []])
+        assert not trace.record_verdicts
+        trace.record_verdicts = record
+        assert [bool(v) for v in rvm.Hydra2([formula]).evaluate(trace)["R1"]] == [True, True, False]
+        num_columns[record] = len(trace.to_csv().splitlines()[0].split(";"))
+    # time step, a, b, and the disjunction if recording is enabled
+    assert num_columns == {False: 3, True: 4}
