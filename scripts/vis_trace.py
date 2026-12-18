@@ -76,6 +76,7 @@ trace = rvm.create_trace(
     ],
 )
 
+trace.record_verdicts = True  # add the verdicts of the subformulas to the trace
 mon = rvm.Hydra2([formula])
 res = mon.evaluate(trace)["F4_1"]
 

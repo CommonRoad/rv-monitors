@@ -17,6 +17,7 @@ class Trace {
     std::vector<Event> trace;
     std::vector<std::shared_ptr<IFunction<bool>>> functionCollection;
     ConstantCollection constantCollection;
+    bool recordVerdicts{false}; //**< Whether monitors add the verdicts of subformulas to the events. */
 
   public:
     /**
@@ -59,6 +60,22 @@ class Trace {
      * @return Reference to trace.
      */
     [[nodiscard]] std::vector<Event> &getTraceRef() { return trace; }
+
+    /**
+     * Enables or disables recording the verdicts of subformulas. If enabled, Hydra2 adds the verdict of each evaluated
+     * non-atomic subformula to the corresponding event (named by the string representation of the subformula), e.g., to
+     * visualize them via to_csv(). Disabled by default since it slows down the evaluation considerably.
+     *
+     * @param record Boolean indicating whether verdicts of subformulas are recorded.
+     */
+    void setRecordVerdicts(const bool record) { recordVerdicts = record; }
+
+    /**
+     * Getter for the recording of subformula verdicts.
+     *
+     * @return Boolean indicating whether verdicts of subformulas are recorded.
+     */
+    [[nodiscard]] bool getRecordVerdicts() const { return recordVerdicts; }
 
     /**
      * To_string().
