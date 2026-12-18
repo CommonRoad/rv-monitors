@@ -45,7 +45,7 @@ class ConstantMonitor final : public Hydra2Monitor {
      *
      * @param vals Domain values which should be added.
      */
-    void addDomainValues(const std::vector<DomainValue> &vals) override;
+    void applyDomainValues(const SharedDomainValues &vals) override;
 
     /**
      * Clones this monitor.

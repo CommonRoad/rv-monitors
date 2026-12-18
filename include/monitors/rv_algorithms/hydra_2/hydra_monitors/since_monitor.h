@@ -52,7 +52,7 @@ class SinceMonitor final : public Hydra2Monitor {
      *
      * @param vals Domain values which should be added.
      */
-    void addDomainValues(const std::vector<DomainValue> &vals) override;
+    void applyDomainValues(const SharedDomainValues &vals) override;
 
     /**
      * Clones this monitor.
@@ -93,8 +93,8 @@ class SinceMonitor final : public Hydra2Monitor {
     std::shared_ptr<Hydra2Monitor> subMonitorLeft;  //**< Monitor for specification on left side of since. */
     std::shared_ptr<Hydra2Monitor> subMonitorRight; //**< Monitor for specification on right side of since. */
     IntervalTemporalOperator interval;              //**< Interval of operator. */
-    std::vector<DomainValue> domainValueArguments;  //**< Domain values. */
-    std::vector<size_t> timeStepsTrace;             //**< Time steps of trace. */
+    SharedDomainValues domainValueArguments{std::make_shared<const std::vector<DomainValue>>()}; //**< Domain values. */
+    std::vector<size_t> timeStepsTrace; //**< Time steps of trace. */
     std::vector<signed char>
         sinceUnbounded; //**< Cached verdicts of (left S[0, inf] right) per step: -1 unknown, 0 false, 1 true. */
 

@@ -15,14 +15,14 @@ QuantifierMonitor::QuantifierMonitor(Formula formula, std::shared_ptr<Hydra2Moni
 
 std::string QuantifierMonitor::getUniqueID() const {
     std::string tmp;
-    for (const auto &val : currentDomainValues)
+    for (const auto &val : *currentDomainValues)
         tmp += val.getVariable() + "=" + val.getUniqueID() + "|"; // separator: IDs must not collide when concatenated
     return tmp;
 }
 
 std::shared_ptr<Hydra2Monitor> QuantifierMonitor::nextEvalMonitor(const size_t stepNumber) {
     std::shared_ptr<Hydra2Monitor> evalMonitor;
-    currentDomainValues = nextCombination();
+    currentDomainValues = std::make_shared<const std::vector<DomainValue>>(nextCombination());
     // Monitors cache their verdict per step, so each combination evaluated in a step needs its own monitor. If the ID
     // function of a domain maps different values to the same ID, the repeated IDs are made unique by their occurrence.
     std::string uniqueId{getUniqueID()};
@@ -37,18 +37,18 @@ std::shared_ptr<Hydra2Monitor> QuantifierMonitor::nextEvalMonitor(const size_t s
         // can be cloned by quantifiers over different variables, e.g., rel(x, y) in E x. A y. rel(x, y) and
         // E y. A x. rel(x, y).
         std::vector<std::string> domValueNames;
-        domValueNames.reserve(currentDomainValues.size());
-        for (const auto &val : currentDomainValues)
+        domValueNames.reserve(currentDomainValues->size());
+        for (const auto &val : *currentDomainValues)
             domValueNames.push_back(val.getVariable() + "=" + val.getUniqueID());
         if (!domValueNames.empty())
             domValueNames.back() += occurrenceSuffix;
         evalMonitor = subMonitor->clone(domValueNames);
-        evalMonitor->addDomainValues(currentDomainValues);
+        evalMonitor->deferDomainValues(currentDomainValues);
         evalMonitors[uniqueId] = evalMonitor;
         evalMonitor->setStepNumber(stepNumber, monitorId);
     } else {
         evalMonitor = evalMonitors[uniqueId];
-        evalMonitor->addDomainValues(currentDomainValues); // required (see testExistentialStepLoopingDynamicDomain)
+        evalMonitor->deferDomainValues(currentDomainValues); // required (see testExistentialStepLoopingDynamicDomain)
     }
 
     shiftCombination();
@@ -57,7 +57,7 @@ std::shared_ptr<Hydra2Monitor> QuantifierMonitor::nextEvalMonitor(const size_t s
 
 std::vector<DomainValue> QuantifierMonitor::nextCombination() {
     // store for each quantified variable value which is used
-    std::vector vals{domainValues};
+    std::vector vals{*domainValues};
     size_t idx{0};
     for (const auto &[varName, domainStorage] : variableValues) {
         // the variable shadows variables of the same name of enclosing quantifiers
@@ -137,7 +137,7 @@ void QuantifierMonitor::setTrace(const std::shared_ptr<Trace> &tra,
     subMonitor->setTrace(tra, domains);
 }
 
-void QuantifierMonitor::addDomainValues(const std::vector<DomainValue> &vals) { domainValues = vals; }
+void QuantifierMonitor::applyDomainValues(const SharedDomainValues &vals) { domainValues = vals; }
 
 void QuantifierMonitor::reset() {
     Hydra2Monitor::reset();
@@ -181,7 +181,7 @@ bool QuantifierMonitor::updateDynamicDomains(const size_t stepNumber) {
     if (!tracePtr or stepNumber >= tracePtr->getLength())
         return false;
     for (const auto &[_, dom] : variableValues)
-        dom->updateDynamicDomain(tracePtr->getEvent(stepNumber).getTimeStep(), domainValues,
+        dom->updateDynamicDomain(tracePtr->getEvent(stepNumber).getTimeStep(), *domainValues,
                                  tracePtr->getConstantCollection());
     // The quantifier iterates over a copy of the values. Updating a domain replaces its values, which would invalidate
     // the iterators, e.g., of several variables sharing a domain or of a nested quantifier over the same domain (which

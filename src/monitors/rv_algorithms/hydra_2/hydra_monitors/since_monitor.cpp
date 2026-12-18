@@ -4,12 +4,12 @@
 #include <cmath>
 
 bool SinceMonitor::left(const size_t stepNumber) {
-    return validAt(domainValueArguments, timeStepsTrace.at(stepNumber)) and
+    return validAt(*domainValueArguments, timeStepsTrace.at(stepNumber)) and
            subMonitorLeft->step(monitorId, stepNumber).value;
 }
 
 bool SinceMonitor::right(const size_t stepNumber) {
-    return validAt(domainValueArguments, timeStepsTrace.at(stepNumber)) and
+    return validAt(*domainValueArguments, timeStepsTrace.at(stepNumber)) and
            subMonitorRight->step(monitorId, stepNumber).value;
 }
 
@@ -118,10 +118,10 @@ std::string SinceMonitor::to_string() {
     return "(" + subMonitorLeft->to_string() + " S" + itv + subMonitorRight->to_string() + ")";
 }
 
-void SinceMonitor::addDomainValues(const std::vector<DomainValue> &vals) {
+void SinceMonitor::applyDomainValues(const SharedDomainValues &vals) {
     domainValueArguments = vals;
-    subMonitorRight->addDomainValues(vals);
-    subMonitorLeft->addDomainValues(vals);
+    subMonitorRight->deferDomainValues(vals);
+    subMonitorLeft->deferDomainValues(vals);
 }
 
 void SinceMonitor::to_tree(std::map<size_t, std::tuple<std::string, std::vector<size_t>>> &tree) {

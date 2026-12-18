@@ -53,7 +53,7 @@ class UntilMonitor final : public Hydra2Monitor {
      *
      * @param vals Domain values which should be added.
      */
-    void addDomainValues(const std::vector<DomainValue> &vals) override;
+    void applyDomainValues(const SharedDomainValues &vals) override;
 
     /**
      * Clones this monitor.
@@ -88,8 +88,8 @@ class UntilMonitor final : public Hydra2Monitor {
     std::shared_ptr<Hydra2Monitor> subMonitorLeft;  //**< Monitor for specification on left side of until. */
     std::shared_ptr<Hydra2Monitor> subMonitorRight; //**< Monitor for specification on right side of until. */
     IntervalTemporalOperator interval;              //**< Interval of operator. */
-    std::vector<DomainValue> domainValueArguments;  //**< Domain values. */
-    std::vector<size_t> timeStepsTrace;             //**< Time steps of trace. */
+    SharedDomainValues domainValueArguments{std::make_shared<const std::vector<DomainValue>>()}; //**< Domain values. */
+    std::vector<size_t> timeStepsTrace; //**< Time steps of trace. */
     std::vector<signed char>
         untilUnbounded; //**< Cached verdicts of (left U[0, inf] right) per step: -1 unknown, 0 false, 1 true. */
 

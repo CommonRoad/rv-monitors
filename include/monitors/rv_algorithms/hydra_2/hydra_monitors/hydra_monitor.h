@@ -65,6 +65,11 @@ struct VerdictRetention {
 };
 
 /**
+ * Domain values shared by the monitors they are assigned to.
+ */
+using SharedDomainValues = std::shared_ptr<const std::vector<DomainValue>>;
+
+/**
  * Hydra2 monitor interface.
  */
 class Hydra2Monitor {
@@ -111,7 +116,17 @@ class Hydra2Monitor {
      */
     [[nodiscard]] virtual bool requestsChildVerdictsRepeatedly() const { return false; }
 
+    /**
+     * Applies domain values to this monitor, e.g., to the arguments of a predicate, and defers them to its children.
+     *
+     * @param vals Domain values which should be applied.
+     */
+    virtual void applyDomainValues(const SharedDomainValues &vals) = 0;
+
   private:
+    SharedDomainValues
+        deferredDomainValues; //**< Domain values which are applied before the next verdict is computed. */
+
     /**
      * Extracts maximum trace idx of monitor given all parent monitors (required for connected evaluation).
      *
@@ -172,11 +187,20 @@ class Hydra2Monitor {
     virtual void reset();
 
     /**
-     * Adds domain value to function/predicate or calls sub-monitors to do it.
+     * Assigns domain values to this monitor immediately and to its descendants as soon as they are evaluated.
      *
      * @param vals Domain values which should be added.
      */
-    virtual void addDomainValues(const std::vector<DomainValue> &vals) = 0;
+    void addDomainValues(const std::vector<DomainValue> &vals);
+
+    /**
+     * Assigns domain values to this monitor and its descendants as soon as they are evaluated, i.e., when the next
+     * verdict is computed. Monitors that are skipped, e.g., by short-circuiting, thus cause no effort. Values that were
+     * deferred before and not used yet are replaced.
+     *
+     * @param vals Domain values which should be added.
+     */
+    void deferDomainValues(const SharedDomainValues &vals);
 
     /**
      * Registers parent monitor.
