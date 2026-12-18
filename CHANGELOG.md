@@ -18,6 +18,8 @@
   probabilities 0.01 % and 99.99 % of the paper's reordering example are used as given.
 - `Hydra2` no longer adds the verdicts of subformulas to the trace by default, and only builds debug messages if they are
   logged. Both slowed down the evaluation. Set `Trace.record_verdicts` to get the subformulas in `Trace.to_csv()`.
+- `Hydra2` assigns the values of quantified variables to a submonitor only when it is evaluated, so submonitors skipped by
+  short-circuiting cause no effort.
 
 ### Fixed
 

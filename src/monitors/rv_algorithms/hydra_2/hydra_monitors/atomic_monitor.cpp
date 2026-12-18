@@ -20,8 +20,8 @@ void AtomicMonitor::setTrace(const std::shared_ptr<Trace> &tra,
 
 std::string AtomicMonitor::to_string() { return formula.to_string(); }
 
-void AtomicMonitor::addDomainValues(const std::vector<DomainValue> &vals) {
-    for (const auto &dom : vals)
+void AtomicMonitor::applyDomainValues(const SharedDomainValues &vals) {
+    for (const auto &dom : *vals)
         if (dom.getVariable() == name)
             domainValue = std::any_cast<const char *>(dom.getValue());
 }

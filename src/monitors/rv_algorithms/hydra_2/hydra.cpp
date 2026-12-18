@@ -65,11 +65,15 @@ void Hydra2::evalEarlyTermination(std::map<std::string, std::vector<Verdict>> &r
     const size_t startIdx{getStartIdx()};
     const size_t numSteps{formulaEvaluationMode == initial_step ? std::min<size_t>(traceLength, startIdx + 1)
                                                                 : traceLength};
+    // Monitors outside of quantifiers have no domain values. Assigning the empty values once triggers the
+    // initialization of the arguments, e.g., of predicates with constants; quantifiers only assign values to their own
+    // clones.
+    for (const auto &mon : relMonitors)
+        mon->addDomainValues({});
     for (size_t i{startIdx}; i < numSteps; ++i) {
         for (size_t m{0}; m < relMonitors.size(); ++m) {
             const auto &mon = relMonitors[m];
             spdlog::debug("Monitor evaluation: {} - {}", i, relFormulaIds[m]);
-            mon->addDomainValues({}); // triggers adding of domain values, e.g., to predicates
             verdictRefs[m]->at(0) = mon->step(0, i);
             // In globally_early_termination mode, we terminate as soon as the formula is not satisfied at any time step
             if (formulaEvaluationMode == globally_early_termination && !verdictRefs[m]->at(0).value) {
@@ -175,11 +179,15 @@ void Hydra2::evalCompleteTrace(std::map<std::string, std::vector<Verdict>> &resu
             verdictRefs.push_back(&verdicts);
         }
 
+    // Monitors outside of quantifiers have no domain values. Assigning the empty values once triggers the
+    // initialization of the arguments, e.g., of predicates with constants; quantifiers only assign values to their own
+    // clones.
+    for (const auto &mon : relMonitors)
+        mon->addDomainValues({});
     for (size_t i{getStartIdx()}; i < traceLength; ++i) {
         for (size_t m{0}; m < relMonitors.size(); ++m) {
             const auto &mon = relMonitors[m];
             spdlog::debug("Monitor evaluation: {} - {}", i, relFormulaIds[m]);
-            mon->addDomainValues({}); // triggers adding of domain values, e.g., to predicates
             verdictRefs[m]->emplace_back(mon->step(0, i));
         }
         pruneVerdicts(relMonitors, i);

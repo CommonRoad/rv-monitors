@@ -23,6 +23,7 @@ void Hydra2Monitor::reset() {
     numEvaluations = 0;
     //  verdictHistoryPopCounter = 0;
     allCopies = {};
+    deferredDomainValues = {};
     for (auto &[_, id] : traceIdx)
         id = 0;
 }
@@ -110,6 +111,8 @@ Verdict Hydra2Monitor::step(const size_t parentId, size_t stepNumber) {
     if (const auto iter{verdictHistory.find(stepNumber)}; iter != verdictHistory.end())
         verdict = iter->second;
     else {
+        if (deferredDomainValues)
+            applyDomainValues(std::exchange(deferredDomainValues, nullptr));
         verdict = concreteStep(parentId, stepNumber);
         ++numEvaluations;
         if (storeVerdicts)
@@ -129,6 +132,13 @@ Verdict Hydra2Monitor::step(const size_t parentId, size_t stepNumber) {
     }
     return verdict;
 }
+
+void Hydra2Monitor::addDomainValues(const std::vector<DomainValue> &vals) {
+    deferredDomainValues = {};
+    applyDomainValues(std::make_shared<const std::vector<DomainValue>>(vals));
+}
+
+void Hydra2Monitor::deferDomainValues(const SharedDomainValues &vals) { deferredDomainValues = vals; }
 
 const std::string &Hydra2Monitor::getFormulaId() const { return formulaId; }
 

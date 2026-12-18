@@ -6,7 +6,7 @@ Verdict PredicateMonitor::concreteStep(size_t parentId, const size_t stepNumber)
     const auto tracePtr = trace.lock();
     auto verdict{Verdict(false)};
     if (!tracePtr or stepNumber >= tracePtr->getLength() or
-        !std::all_of(domainValueArguments.begin(), domainValueArguments.end(),
+        !std::all_of(domainValueArguments->begin(), domainValueArguments->end(),
                      [tracePtr, stepNumber](const DomainValue &val) {
                          return val.isConst() or val.checkValidity(tracePtr->getEvent(stepNumber).getTimeStep());
                      }))
@@ -39,11 +39,11 @@ void PredicateMonitor::setTrace(const std::shared_ptr<Trace> &tra,
 
 std::string PredicateMonitor::to_string() { return formula.to_string(); }
 
-void PredicateMonitor::addDomainValues(const std::vector<DomainValue> &vals) {
+void PredicateMonitor::applyDomainValues(const SharedDomainValues &vals) {
     domainValueArguments = vals;
     orderedValues.clear();
     for (const auto &arg : relevantArguments) {
-        for (const auto &val : domainValueArguments)
+        for (const auto &val : *domainValueArguments)
             if (arg == val.getVariable()) {
                 orderedValues.push_back(val);
                 break;
@@ -71,7 +71,7 @@ PredicateMonitor::PredicateMonitor(Formula formula, const size_t monitorId, cons
 
 void PredicateMonitor::reset() {
     Hydra2Monitor::reset();
-    domainValueArguments.clear();
+    domainValueArguments = std::make_shared<const std::vector<DomainValue>>();
     orderedValues.clear();
     constArguments.clear();
     trace = {};

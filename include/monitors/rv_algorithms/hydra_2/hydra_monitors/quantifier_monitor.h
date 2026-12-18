@@ -142,7 +142,7 @@ class QuantifierMonitor : public Hydra2Monitor {
      *
      * @param vals Variable values.
      */
-    void addDomainValues(const std::vector<DomainValue> &vals) override;
+    void applyDomainValues(const SharedDomainValues &vals) override;
 
     /**
      * Resets the variables to default values.
@@ -196,10 +196,11 @@ class QuantifierMonitor : public Hydra2Monitor {
     std::vector<std::vector<std::any>>
         domainSnapshots; //**< Values of the domain of each variable in the current step. */
     std::vector<std::vector<std::any>::iterator>
-        iters;                             //**< Iterators into the snapshots forming the current combination. */
-    std::vector<DomainValue> domainValues; //**< Domain values. */
+        iters; //**< Iterators into the snapshots forming the current combination. */
+    SharedDomainValues domainValues{std::make_shared<const std::vector<DomainValue>>()}; //**< Domain values. */
     std::map<size_t, std::vector<std::vector<DomainValue>>> violations; //**< Violating domain values per time step. */
-    std::vector<DomainValue> currentDomainValues;                       //**< Currently evaluated domain values. */
+    SharedDomainValues currentDomainValues{
+        std::make_shared<const std::vector<DomainValue>>()}; //**< Currently evaluated domain values. */
     std::map<std::string, size_t> idOccurrences; //**< Number of occurrences of each combination ID in current step. */
 
     /**
