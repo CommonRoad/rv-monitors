@@ -154,7 +154,7 @@ TEST(TestAndMonitor, testDomainValuesOnlyAppliedToEvaluatedMonitors) {
     size_t numApplied{0};
     const auto defer{[&mon, &numApplied](const size_t value) {
         mon.deferDomainValues(std::make_shared<const std::vector<DomainValue>>(
-            std::vector{DomainValue("x", value, true, [&numApplied](const std::any &val) {
+            std::vector<DomainValue>{DomainValue("x", value, true, [&numApplied](const std::any &val) {
                 ++numApplied;
                 return std::to_string(std::any_cast<size_t>(val));
             })}));

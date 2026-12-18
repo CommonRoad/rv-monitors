@@ -57,7 +57,7 @@ std::shared_ptr<Hydra2Monitor> QuantifierMonitor::nextEvalMonitor(const size_t s
 
 std::vector<DomainValue> QuantifierMonitor::nextCombination() {
     // store for each quantified variable value which is used
-    std::vector vals{*domainValues};
+    std::vector<DomainValue> vals{*domainValues};
     size_t idx{0};
     for (const auto &[varName, domainStorage] : variableValues) {
         // the variable shadows variables of the same name of enclosing quantifiers
