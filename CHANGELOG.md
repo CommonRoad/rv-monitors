@@ -20,6 +20,8 @@
   logged. Both slowed down the evaluation. Set `Trace.record_verdicts` to get the subformulas in `Trace.to_csv()`.
 - `Hydra2` assigns the values of quantified variables to a submonitor only when it is evaluated, so submonitors skipped by
   short-circuiting cause no effort.
+- `Hydra2` only visits the monitors that store verdicts to remove verdicts which are no longer required, instead of all
+  monitors.
 
 ### Fixed
 
