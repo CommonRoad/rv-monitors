@@ -256,7 +256,7 @@ class Trace {
      * @param eventName Name of event which should be updated.
      */
     void updateEvent(const size_t step, const std::string &eventName) {
-        if (trace.at(step).getEventMap().find(eventName) == trace.at(step).getEventMap().end())
+        if (!trace.at(step).hasVerdict(eventName))
             trace.at(step).addEventValueFunction(eventName, EventValue(false));
     }
 

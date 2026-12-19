@@ -180,9 +180,12 @@ bool QuantifierMonitor::updateDynamicDomains(const size_t stepNumber) {
     const auto tracePtr{trace.lock()};
     if (!tracePtr or stepNumber >= tracePtr->getLength())
         return false;
-    for (const auto &[_, dom] : variableValues)
+    for (const auto &[_, dom] : variableValues) {
+        if (dom->isConstDomain())
+            continue; // avoids copying the constants
         dom->updateDynamicDomain(tracePtr->getEvent(stepNumber).getTimeStep(), *domainValues,
                                  tracePtr->getConstantCollection());
+    }
     // The quantifier iterates over a copy of the values. Updating a domain replaces its values, which would invalidate
     // the iterators, e.g., of several variables sharing a domain or of a nested quantifier over the same domain (which
     // also evaluates the domain at other time steps when it is in the scope of a temporal operator).
