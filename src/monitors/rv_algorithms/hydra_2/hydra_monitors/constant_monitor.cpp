@@ -2,15 +2,11 @@
 #include <monitors/expression_tree/atomic/constant.h>
 
 Verdict ConstantMonitor::concreteStep(size_t parentId, const size_t stepNumber) {
-    if (const auto tracePtr = trace.lock(); !tracePtr)
+    const auto tracePtr{trace.lock()};
+    if (!tracePtr or stepNumber >= tracePtr->getLength())
         return {false};
-    if (const auto tracePtr = trace.lock(); stepNumber < tracePtr->getLength()) {
-        const auto event{tracePtr->getEvent(stepNumber)};
-        const auto verdict{
-            Verdict(event.getTimeStep(), std::dynamic_pointer_cast<Constant>(formula.getExpr())->getValue())};
-        return verdict;
-    }
-    return {false};
+    return {tracePtr->getEvent(stepNumber).getTimeStep(),
+            std::dynamic_pointer_cast<Constant>(formula.getExpr())->getValue()};
 }
 
 void ConstantMonitor::setTrace(const std::shared_ptr<Trace> &tra,
