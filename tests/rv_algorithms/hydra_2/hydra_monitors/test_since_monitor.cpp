@@ -1,11 +1,14 @@
 #include "../hydra_test_utils.h"
 #include "monitors/collections/domain.h"
 #include "monitors/parser/parser.h"
+#include "monitors/rv_algorithms/hydra_2/hydra.h"
 #include "monitors/rv_algorithms/hydra_2/hydra_monitors/atomic_monitor.h"
 #include "monitors/rv_algorithms/hydra_2/hydra_monitors/constant_monitor.h"
 #include "monitors/rv_algorithms/hydra_2/hydra_monitors/since_monitor.h"
 #include "monitors/utils/utils.h"
 #include "test_or_monitor.h"
+
+#include <numeric>
 
 TEST(TestSinceMonitor, testSinceMonitorEvaluation) {
     const std::shared_ptr<Trace> trace =
@@ -281,4 +284,25 @@ TEST(TestSinceMonitor, sinceAfterSkippedSteps) {
                                    {{5, false}, {6, false}, {8, false}, {11, false}});
     hydraTestUtils::expectVerdicts("G(q -> O[1, 1](p))", Utils::createTrace({"p", "q"}, {{}, {"p", "q"}}, {6, 7}),
                                    {{6, true}, {7, false}});
+}
+
+// The operands are requested a constant number of times per step, independently of the length of the interval.
+TEST(TestSinceMonitor, numEvaluationsIndependentOfInterval) {
+    constexpr size_t length{400};
+    std::vector<std::vector<std::string>> events(length, {"a"});
+    events.at(200) = {"a", "b"};
+    std::vector<size_t> timeSteps(length);
+    std::iota(timeSteps.begin(), timeSteps.end(), 0);
+    for (const std::string interval : {"[0, 100]", "[50, 100]", "[0, inf]", "[50, inf]"}) {
+        Formula formula{Parser::parse("G(a S" + interval + " b)")};
+        formula.setId("R1");
+        auto monitor{Hydra2({formula}, true, false, true, FormulaEvaluationMode::globally)};
+        const auto verdicts{monitor.evaluate(Utils::createTrace({"a", "b"}, events, timeSteps)).at("R1")};
+        ASSERT_EQ(verdicts.size(), length);
+        const size_t start{interval.substr(0, 2) == "[0" ? 0U : 50U};
+        const size_t end{interval.find("inf") != std::string::npos ? length : 100U};
+        for (size_t i{0}; i < length; ++i)
+            EXPECT_EQ(verdicts.at(i).value, i >= 200 and i - 200 >= start and i - 200 <= end) << interval << " " << i;
+        EXPECT_LE(monitor.getNumEvaluations(), 3 * length) << interval;
+    }
 }

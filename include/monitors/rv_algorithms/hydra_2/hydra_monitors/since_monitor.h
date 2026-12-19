@@ -2,6 +2,7 @@
 
 #include "../../../utils/interval.h"
 #include "hydra_monitor.h"
+#include "witness_search.h"
 #include <utility>
 
 /**
@@ -95,8 +96,7 @@ class SinceMonitor final : public Hydra2Monitor {
     IntervalTemporalOperator interval;              //**< Interval of operator. */
     SharedDomainValues domainValueArguments{std::make_shared<const std::vector<DomainValue>>()}; //**< Domain values. */
     std::vector<size_t> timeStepsTrace; //**< Time steps of trace. */
-    std::vector<signed char>
-        sinceUnbounded; //**< Cached verdicts of (left S[0, inf] right) per step: -1 unknown, 0 false, 1 true. */
+    WitnessSearch<true> witnessSearch;  //**< Search for the step at which the right side holds. */
 
     /**
      * Evaluates left side of since at a step. Steps at which a domain value is invalid evaluate to false.
@@ -113,14 +113,6 @@ class SinceMonitor final : public Hydra2Monitor {
      * @return Verdict of right monitor.
      */
     bool right(size_t stepNumber);
-
-    /**
-     * Evaluates (left S[0, inf] right) at a step. Results are cached so that each step is evaluated at most once.
-     *
-     * @param stepNumber Step of interest.
-     * @return Verdict of unbounded since.
-     */
-    bool evalUnbounded(size_t stepNumber);
 
     /**
      * Computes satisfaction probability of since monitor based on left and right monitors.

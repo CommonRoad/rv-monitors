@@ -13,51 +13,13 @@ bool SinceMonitor::right(const size_t stepNumber) {
            subMonitorRight->step(monitorId, stepNumber).value;
 }
 
-bool SinceMonitor::evalUnbounded(const size_t stepNumber) {
-    // (left S[0, inf] right) at j holds iff right holds at j, or left holds at j and the since holds at j - 1. The
-    // steps back to the last step with a known result, a satisfied right side, or a violated left side share its
-    // result.
-    if (sinceUnbounded.size() != timeStepsTrace.size())
-        sinceUnbounded.assign(timeStepsTrace.size(), -1);
-    size_t idx{stepNumber};
-    bool result{false};
-    while (true) {
-        if (sinceUnbounded.at(idx) >= 0) {
-            result = sinceUnbounded.at(idx) == 1;
-            break;
-        }
-        if (right(idx)) {
-            result = true;
-            break;
-        }
-        if (!left(idx) or idx == 0) {
-            result = false;
-            break;
-        }
-        --idx;
-    }
-    for (size_t j{idx}; j <= stepNumber; ++j)
-        sinceUnbounded.at(j) = result ? 1 : 0;
-    return result;
-}
-
 Verdict SinceMonitor::concreteStep(size_t /*parentId*/, const size_t stepNumber) {
     if (stepNumber >= timeStepsTrace.size())
         return {false};
-    const size_t timeStamp{timeStepsTrace.at(stepNumber)};
-    for (size_t idx{stepNumber + 1}; idx-- > 0;) {
-        const size_t distance{timeStamp - timeStepsTrace.at(idx)};
-        if (interval.isFinite() and distance > interval.getEnd())
-            break;
-        // from the first step within an unbounded interval on, the since behaves like (left S[0, inf] right)
-        if (!interval.isFinite() and distance >= interval.getStart())
-            return {timeStamp, evalUnbounded(idx)};
-        if (interval.contains(distance) and right(idx))
-            return {timeStamp, true};
-        if (!left(idx))
-            break;
-    }
-    return {timeStamp, false};
+    const bool value{witnessSearch.evaluate(
+        timeStepsTrace, interval, stepNumber, [this](const size_t step) { return left(step); },
+        [this](const size_t step) { return right(step); })};
+    return {timeStepsTrace.at(stepNumber), value};
 }
 
 double SinceMonitor::computeSatisfactionProbability(const std::shared_ptr<Hydra2Monitor> &left,
@@ -82,7 +44,7 @@ void SinceMonitor::setTrace(const std::shared_ptr<Trace> &tra,
     subMonitorLeft->setTrace(tra, domains);
     subMonitorRight->setTrace(tra, domains);
     timeStepsTrace = {};
-    sinceUnbounded = {};
+    witnessSearch.reset();
     for (const auto &event : tra->getTrace())
         timeStepsTrace.push_back(event.getTimeStep());
     trace = tra;
@@ -92,7 +54,7 @@ void SinceMonitor::reset() {
     subMonitorRight->reset();
     subMonitorLeft->reset();
     timeStepsTrace = {};
-    sinceUnbounded = {};
+    witnessSearch.reset();
 }
 
 std::shared_ptr<Hydra2Monitor> SinceMonitor::clone(const std::vector<std::string> &domValNames) {
@@ -101,7 +63,7 @@ std::shared_ptr<Hydra2Monitor> SinceMonitor::clone(const std::vector<std::string
     const auto clonedMonitor = std::make_shared<SinceMonitor>(*this);
     clonedMonitor->subMonitorRight = subMonitorRight->clone(domValNames);
     clonedMonitor->subMonitorLeft = subMonitorLeft->clone(domValNames);
-    clonedMonitor->sinceUnbounded = {};
+    clonedMonitor->witnessSearch.reset();
     return resetClonedMonitor(clonedMonitor, domValNames);
 }
 
