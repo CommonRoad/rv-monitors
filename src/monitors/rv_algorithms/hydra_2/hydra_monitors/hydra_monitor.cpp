@@ -19,7 +19,6 @@ Hydra2Monitor::Hydra2Monitor(Formula formula, const size_t monitorId, const doub
 
 void Hydra2Monitor::reset() {
     verdictHistory = {};
-    lastPruneStep = {};
     numEvaluations = 0;
     //  verdictHistoryPopCounter = 0;
     allCopies = {};
@@ -51,10 +50,13 @@ void Hydra2Monitor::configureVerdictStorage(const VerdictRetention &requested) {
     }
 }
 
-void Hydra2Monitor::pruneVerdictHistory(const size_t stepNumber, const size_t timeStamp) {
-    if (lastPruneStep == stepNumber)
-        return;
-    lastPruneStep = stepNumber;
+void Hydra2Monitor::setVerdictStorageRegistry(const std::shared_ptr<VerdictStorageRegistry> &registry) {
+    storageMembership.setRegistry(registry);
+    for (const auto &child : getChildren())
+        child->setVerdictStorageRegistry(registry);
+}
+
+bool Hydra2Monitor::pruneVerdictHistory(const size_t stepNumber, const size_t timeStamp) {
     const auto keep{retention.value_or(VerdictRetention{})};
     // verdicts are ordered by step; the time stamps are non-decreasing with the step
     for (auto iter{verdictHistory.begin()}; iter != verdictHistory.end();) {
@@ -64,8 +66,17 @@ void Hydra2Monitor::pruneVerdictHistory(const size_t stepNumber, const size_t ti
             break;
         iter = verdictHistory.erase(iter);
     }
-    for (const auto &child : getChildren())
-        child->pruneVerdictHistory(stepNumber, timeStamp);
+    return !verdictHistory.empty();
+}
+
+void VerdictStorageRegistry::pruneVerdicts(const size_t stepNumber, const size_t timeStamp) {
+    for (size_t idx{0}; idx < entries.size();) {
+        const auto [monitor, membership]{entries[idx]};
+        if (monitor->pruneVerdictHistory(stepNumber, timeStamp))
+            ++idx;
+        else
+            membership->remove(); // the last entry is moved to idx
+    }
 }
 
 size_t Hydra2Monitor::getVerdictHistorySize() const { return verdictHistory.size(); }
@@ -115,8 +126,10 @@ Verdict Hydra2Monitor::step(const size_t parentId, size_t stepNumber) {
             applyDomainValues(std::exchange(deferredDomainValues, nullptr));
         verdict = concreteStep(parentId, stepNumber);
         ++numEvaluations;
-        if (storeVerdicts)
+        if (storeVerdicts) {
             verdictHistory.insert({stepNumber, verdict});
+            storageMembership.add(this);
+        }
     }
     if (stepNumber + 1 > traceIdx[parentId])
         traceIdx[parentId] = stepNumber + 1;
@@ -185,7 +198,6 @@ std::shared_ptr<Hydra2Monitor> Hydra2Monitor::resetClonedMonitor(std::shared_ptr
                                                                  const std::vector<std::string> &domValNames) {
     clonedMonitor->allCopies.clear();
     clonedMonitor->verdictHistory.clear();
-    clonedMonitor->lastPruneStep = {};
     clonedMonitor->numEvaluations = 0;
     for (const auto &val : domValNames)
         clonedMonitor->subID += "_" + val;

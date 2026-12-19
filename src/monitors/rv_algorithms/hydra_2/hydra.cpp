@@ -80,7 +80,7 @@ void Hydra2::evalEarlyTermination(std::map<std::string, std::vector<Verdict>> &r
                 return;
             }
         }
-        pruneVerdicts(relMonitors, i);
+        pruneVerdicts(i);
     }
 }
 
@@ -136,8 +136,10 @@ void Hydra2::createMonitor(const std::vector<Formula> &formulas, const bool conn
         formulaIds.push_back(form.getId());
     }
     // after all monitors are created since the number of parents of shared monitors is known only then
-    for (const auto &mon : monitors)
+    for (const auto &mon : monitors) {
         mon->configureVerdictStorage();
+        mon->setVerdictStorageRegistry(verdictStorage);
+    }
 }
 
 Hydra2::Hydra2(const std::vector<Formula> &formulas, const bool connectedEval, const bool reordering,
@@ -190,14 +192,12 @@ void Hydra2::evalCompleteTrace(std::map<std::string, std::vector<Verdict>> &resu
             spdlog::debug("Monitor evaluation: {} - {}", i, relFormulaIds[m]);
             verdictRefs[m]->emplace_back(mon->step(0, i));
         }
-        pruneVerdicts(relMonitors, i);
+        pruneVerdicts(i);
     }
 }
 
-void Hydra2::pruneVerdicts(const std::vector<std::shared_ptr<Hydra2Monitor>> &relMonitors,
-                           const size_t stepNumber) const {
-    for (const auto &mon : relMonitors)
-        mon->pruneVerdictHistory(stepNumber, timeStamps.at(stepNumber));
+void Hydra2::pruneVerdicts(const size_t stepNumber) const {
+    verdictStorage->pruneVerdicts(stepNumber, timeStamps.at(stepNumber));
 }
 
 size_t Hydra2::getNumStoredVerdicts() const {

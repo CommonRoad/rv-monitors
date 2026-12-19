@@ -1,6 +1,7 @@
 #pragma once
 #include "monitors/collections/domain_value.h"
 #include "monitors/utils/utils.h"
+#include "verdict_storage_registry.h"
 
 #include <optional>
 #include <set>
@@ -219,14 +220,22 @@ class Hydra2Monitor {
     void configureVerdictStorage(const VerdictRetention &retention = {});
 
     /**
-     * Removes the stored verdicts of the monitor and its descendants which can no longer be requested after the roots
+     * Assigns the registry in which the monitor and its descendants are listed while they store verdicts.
+     *
+     * @param registry Registry shared by all monitors.
+     */
+    void setVerdictStorageRegistry(const std::shared_ptr<VerdictStorageRegistry> &registry);
+
+    /**
+     * Removes the stored verdicts of the monitor which can no longer be requested after the roots
      * evaluated the given step. A removed verdict that is requested anyway, e.g., when other formulas are evaluated on
      * the same trace later, is recomputed.
      *
      * @param stepNumber Step evaluated by the roots.
      * @param timeStamp Time stamp of the step.
+     * @return Boolean indicating whether the monitor still stores verdicts.
      */
-    void pruneVerdictHistory(size_t stepNumber, size_t timeStamp);
+    bool pruneVerdictHistory(size_t stepNumber, size_t timeStamp);
 
     /**
      * Returns the number of stored verdicts of the monitor (without descendants).
@@ -344,11 +353,11 @@ class Hydra2Monitor {
     size_t numParents{0};                      //**< Number of registered parent monitors. */
     bool storeVerdicts{false};                 //**< Whether verdicts are stored (see configureVerdictStorage). */
     std::optional<VerdictRetention> retention; //**< How far back stored verdicts can be requested. */
-    std::optional<size_t> lastPruneStep;       //**< Step of the last pruning (pruning is done once per step). */
-    size_t numEvaluations{0};                  //**< Number of computed verdicts since the last reset. */
-    std::map<size_t, size_t> traceIdx;         //**< Index of current trace element (even) */
-    double evalCost{0.0};                      //**< Evaluation cost of monitor */
-    double satisfactionProbability{1.0};       //**< Satisfaction probability of monitor */
+    VerdictStorageRegistry::Membership storageMembership; //**< Registered while verdicts are stored. */
+    size_t numEvaluations{0};                             //**< Number of computed verdicts since the last reset. */
+    std::map<size_t, size_t> traceIdx;                    //**< Index of current trace element (even) */
+    double evalCost{0.0};                                 //**< Evaluation cost of monitor */
+    double satisfactionProbability{1.0};                  //**< Satisfaction probability of monitor */
     std::vector<std::tuple<std::vector<std::string>, std::shared_ptr<Hydra2Monitor>>>
         allCopies; /** List of created copies/clones of monitor. */
 };

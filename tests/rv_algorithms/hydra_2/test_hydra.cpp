@@ -475,6 +475,22 @@ TEST(TestHydra2, testStoredVerdictsAreBounded) {
             }
 }
 
+// The verdicts of the monitors created for values of quantified variables are also removed, and the number of stored
+// verdicts is the same if the monitor is used again.
+TEST(TestHydra2, testStoredVerdictsOfQuantifiedMonitors) {
+    const auto trace{longTrace()};
+    for (const bool shortCircuiting : {false, true}) {
+        auto monitor{Hydra2({Parser::parse("G(E x in D. (x & O[0, 3](E y in D. (x S[0, 2] y))))", "R1")}, true, true,
+                            shortCircuiting, globally, hydraTestUtils::threeAtomDomain())};
+        const auto verdicts{monitor.evaluate(trace, hydraTestUtils::threeAtomDomain())};
+        const auto stored{monitor.getNumStoredVerdicts()};
+        EXPECT_GT(stored, 0);
+        EXPECT_LE(stored, 200);
+        EXPECT_EQ(monitor.evaluate(trace, hydraTestUtils::threeAtomDomain()).at("R1").size(), verdicts.at("R1").size());
+        EXPECT_EQ(monitor.getNumStoredVerdicts(), stored);
+    }
+}
+
 // Pruning does not change the verdicts on traces that are longer than the intervals.
 TEST(TestHydra2, testPrunedVerdictsOnLongTrace) {
     const auto trace{longTrace()};

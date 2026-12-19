@@ -132,6 +132,8 @@ class Hydra2 : public MonitorInterface {
     std::vector<std::shared_ptr<Hydra2Monitor>>
         monitors; //**< List of monitors corresponding to the formulas which should be evaluated. */
     std::vector<std::string> formulaIds; //**< IDs of the formulas, in the order of the monitors. */
+    std::shared_ptr<VerdictStorageRegistry> verdictStorage{
+        std::make_shared<VerdictStorageRegistry>()}; //**< Monitors which currently store verdicts. */
     mutable std::map<std::string, std::array<double, 2>> predicateCosts; //**< Predicate costs. */
     size_t traceLength{0};                                               //**< Current trace length. */
     std::vector<size_t> timeStamps; //**< Time stamps of the current trace (used to prune stored verdicts). */
@@ -157,10 +159,9 @@ class Hydra2 : public MonitorInterface {
     /**
      * Removes stored verdicts that can no longer be requested after a step was evaluated.
      *
-     * @param relMonitors Root monitors which were evaluated.
      * @param stepNumber Evaluated step.
      */
-    void pruneVerdicts(const std::vector<std::shared_ptr<Hydra2Monitor>> &relMonitors, size_t stepNumber) const;
+    void pruneVerdicts(size_t stepNumber) const;
 
     /**
      * Resets monitor variables to default values.
